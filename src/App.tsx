@@ -74,7 +74,13 @@ export function App() {
     tradeHistory,
     statsProfile,
     muted,
+    narrowChance,
+    narrowOptions,
+    narrowCutin,
+    narrowNotice,
     enterPosition,
+    narrowWidth,
+    skipNarrowChance,
     notifyMidCherryHit,
     notifySevenAligned,
     completePendingWin,
@@ -201,8 +207,13 @@ export function App() {
                 isSevenAligned={sevenAligned}
                 isCelebratingLose={pendingLoseSettlement !== null}
                 isSkullAligned={skullAligned}
+                narrowChance={narrowChance}
+                narrowOptions={narrowOptions}
+                narrowNotice={narrowNotice}
                 onChangeTargetWidth={setTargetWidth}
                 onEnter={enterPosition}
+                onNarrowWidth={narrowWidth}
+                onSkipNarrowChance={skipNarrowChance}
               />
             ),
           };
@@ -234,8 +245,13 @@ export function App() {
       targetWidth,
       currentPnl,
       effectStage,
+      narrowChance,
+      narrowOptions,
+      narrowNotice,
       setTargetWidth,
       enterPosition,
+      narrowWidth,
+      skipNarrowChance,
     ],
   );
 
@@ -290,7 +306,12 @@ export function App() {
             sakibareActive={sakibareActive}
             stats={stats}
             muted={muted}
+            narrowChance={narrowChance}
+            narrowOptions={narrowOptions}
+            narrowNotice={narrowNotice}
             onEnter={enterPosition}
+            onNarrowWidth={narrowWidth}
+            onSkipNarrowChance={skipNarrowChance}
             onMidCherryActiveChange={notifyMidCherryHit}
             onSevenAligned={notifySevenAligned}
             onCompletePendingWin={completePendingWin}
@@ -376,6 +397,7 @@ export function App() {
         skullAligned={skullAligned}
         pendingWinOutcome={pendingWinSettlement?.outcome ?? null}
         sakibareActive={sakibareActive}
+        narrowCutin={narrowCutin}
         settlement={settlement}
         meta={meta}
         onDismissSettlement={dismissSettlement}

@@ -818,6 +818,96 @@ class SoundEngine {
       attack: 0.03,
     });
   }
+
+  /**
+   * 16. 決戦チャンス発生音（注目を促す明るい2連電子チャイム＋軽スイープ）
+   */
+  playNarrowChance(): void {
+    const audio = this.canPlay();
+    if (!audio) return;
+    const { ctx, master } = audio;
+    const now = ctx.currentTime;
+
+    this.playTone(ctx, master, {
+      type: 'triangle',
+      startFreq: 440,
+      endFreq: 1174.66,
+      startTime: now,
+      duration: 0.14,
+      peakGain: 0.18,
+      attack: 0.005,
+    });
+
+    this.playTone(ctx, master, {
+      type: 'square',
+      startFreq: 987.77,
+      startTime: now + 0.08,
+      duration: 0.11,
+      peakGain: 0.12,
+      attack: 0.004,
+    });
+    this.playTone(ctx, master, {
+      type: 'square',
+      startFreq: 1318.51,
+      startTime: now + 0.18,
+      duration: 0.22,
+      peakGain: 0.14,
+      attack: 0.004,
+    });
+  }
+
+  /**
+   * 17. 値幅縮小実行音（「ガコン！」メカニカル打撃＋鋭い上昇和音）
+   */
+  playNarrowExecute(): void {
+    const audio = this.canPlay();
+    if (!audio) return;
+    const { ctx, master } = audio;
+    const now = ctx.currentTime;
+
+    if (this.noiseBuffer) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1400, now);
+      filter.Q.setValueAtTime(2.6, now);
+
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.32, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(master);
+      noise.start(now);
+      noise.stop(now + 0.075);
+    }
+
+    // 低音ヒット
+    this.playTone(ctx, master, {
+      type: 'sine',
+      startFreq: 180,
+      endFreq: 48,
+      startTime: now,
+      duration: 0.2,
+      peakGain: 0.44,
+      attack: 0.004,
+    });
+
+    // 決戦突入の上昇和音
+    const chord = [523.25, 783.99, 1046.5, 1318.51];
+    chord.forEach((freq, idx) => {
+      this.playTone(ctx, master, {
+        type: 'triangle',
+        startFreq: freq,
+        startTime: now + 0.04 + idx * 0.035,
+        duration: 0.24,
+        peakGain: 0.16,
+        attack: 0.004,
+      });
+    });
+  }
 }
 
 /** アプリ全体で共有する効果音エンジンインスタンス */

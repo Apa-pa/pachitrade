@@ -26,8 +26,23 @@ test('summarizeTradeRecords が収支・平均収支・勝率・最大連勝・�
   assert.equal(summary.winRate, 50);
   assert.equal(summary.totalPnl, 90);
   assert.equal(summary.avgPnl, 15);
+  assert.equal(summary.avgWinPnl, 60);
+  assert.equal(summary.avgLossPnl, 30);
   assert.equal(summary.maxWinStreak, 2);
   assert.equal(summary.maxLoseStreak, 3);
+
+  // 0勝のみ / 0敗のみ / 0件のケース
+  const winOnly = summarizeTradeRecords([{ t: 1000, o: 'W', p: 30, s: 'L' }]);
+  assert.equal(winOnly.avgWinPnl, 30);
+  assert.equal(winOnly.avgLossPnl, null);
+
+  const loseOnly = summarizeTradeRecords([{ t: 1000, o: 'L', p: -21, s: 'S' }]);
+  assert.equal(loseOnly.avgWinPnl, null);
+  assert.equal(loseOnly.avgLossPnl, 21);
+
+  const empty = summarizeTradeRecords([]);
+  assert.equal(empty.avgWinPnl, null);
+  assert.equal(empty.avgLossPnl, null);
 });
 
 test('filterTradeRecords が今日1日・直近N件・全履歴を正しく抽出する', () => {
@@ -96,6 +111,7 @@ test('buildShareText に名前・収支・平均収支・勝率・取引成立�
   assert.ok(text.includes('テスト太郎の直近100トレード'));
   assert.ok(text.includes('+80 USDT'));
   assert.ok(text.includes('平均 +26.7 USDT'));
+  assert.ok(text.includes('利確平均 +50.0 USDT / 損切平均 -20.0 USDT'));
   assert.ok(text.includes('取引成立率: 95.0%（20戦中19決着）'));
   assert.ok(text.includes('最大連勝: 2連'));
   assert.ok(text.includes('最大連敗: 1連'));
@@ -110,5 +126,6 @@ test('buildShareText に名前・収支・平均収支・勝率・取引成立�
     totalEntries: 0,
     settledTrades: 0,
   });
+  assert.ok(emptyText.includes('利確平均 -- / 損切平均 --'));
   assert.ok(emptyText.includes('取引成立率: --%（0戦中0決着）'));
 });

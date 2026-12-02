@@ -1,5 +1,11 @@
 import type { InstrumentMeta } from '../feeds/index.ts';
-import type { EffectStage, Position, Side } from '../game/types.ts';
+import type {
+  EffectStage,
+  NarrowChanceState,
+  NarrowOption,
+  Position,
+  Side,
+} from '../game/types.ts';
 import { TrendDownIcon, TrendUpIcon, ZapIcon } from './Icons.tsx';
 import { SlotSymbolArt } from './SlotSymbolArt.tsx';
 
@@ -17,8 +23,13 @@ interface ControlPanelProps {
   isSevenAligned?: boolean;
   isCelebratingLose: boolean;
   isSkullAligned?: boolean;
+  narrowChance: NarrowChanceState | null;
+  narrowOptions: NarrowOption[];
+  narrowNotice: string | null;
   onChangeTargetWidth: (width: number) => void;
   onEnter: (side: Side) => void;
+  onNarrowWidth: (ratio: number) => void;
+  onSkipNarrowChance: () => void;
 }
 
 /** 進捗バーの色・状態ラベルを返す */
@@ -73,8 +84,13 @@ export function ControlPanel({
   isSevenAligned = false,
   isCelebratingLose,
   isSkullAligned = false,
+  narrowChance,
+  narrowOptions,
+  narrowNotice,
   onChangeTargetWidth,
   onEnter,
+  onNarrowWidth,
+  onSkipNarrowChance,
 }: ControlPanelProps) {
   const isLocked =
     position !== null || hasSettlement || isCelebratingWin || isCelebratingLose;
@@ -115,7 +131,13 @@ export function ControlPanel({
             利確 / 損切り 目標幅
           </span>
           <span className="text-[11px] text-slate-400">
-            単位: {meta.unit}（エントリー中は変更不可）
+            {position
+              ? `現在 ±${position.targetWidth}${
+                  position.narrowCount > 0
+                    ? `（初期 ±${position.initialWidth}）`
+                    : ''
+                } ${meta.unit}`
+              : `単位: ${meta.unit}（エントリー中は変更不可）`}
           </span>
         </div>
 
@@ -297,6 +319,74 @@ export function ControlPanel({
               <span className="text-emerald-400">+100% WIN</span>
             </div>
           </div>
+
+          {/* 決戦チャンス（90秒ごとの値幅縮小PUSH） */}
+          {narrowChance?.isActive ? (
+            <div
+              data-testid="pc-narrow-chance"
+              className="space-y-1.5 rounded-lg border-2 border-amber-400/90 bg-gradient-to-r from-amber-950/60 via-rose-950/50 to-amber-950/60 px-2.5 py-2 shadow-[0_0_20px_rgba(251,191,36,0.35)]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-black tracking-wide text-amber-200 animate-pulse">
+                  🔥 決戦チャンス!! 値幅を狭めますか？
+                </span>
+                <span className="rounded-full border border-amber-300/70 bg-amber-500/20 px-2 py-0.5 font-mono text-[11px] font-black text-amber-200">
+                  残り {narrowChance.remainingWindowSec}秒
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {narrowOptions.map((opt) => (
+                  <button
+                    key={opt.ratio}
+                    type="button"
+                    disabled={!opt.enabled}
+                    onClick={() => onNarrowWidth(opt.ratio)}
+                    title={
+                      opt.disabledReason
+                        ? `選択不可: ${opt.disabledReason}`
+                        : `値幅を ±${opt.nextWidth} ${meta.unit} に狭める`
+                    }
+                    className={`cursor-pointer flex flex-col items-center rounded-lg border px-2.5 py-1 font-mono text-xs font-black transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
+                      opt.enabled
+                        ? 'border-amber-300 bg-gradient-to-b from-amber-500/35 to-rose-600/35 text-white shadow-[0_0_12px_rgba(251,191,36,0.4)] hover:brightness-110'
+                        : 'border-slate-700 bg-slate-900/80 text-slate-400'
+                    }`}
+                  >
+                    <span>
+                      {opt.label} (±{opt.nextWidth})
+                    </span>
+                    {opt.disabledReason && (
+                      <span className="text-[9px] font-bold text-rose-300">
+                        {opt.disabledReason}
+                      </span>
+                    )}
+                  </button>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={onSkipNarrowChance}
+                  className="cursor-pointer ml-auto rounded-lg border border-slate-600 bg-slate-800/90 px-2.5 py-1.5 text-xs font-bold text-slate-200 transition hover:border-slate-400 hover:text-white active:scale-95"
+                >
+                  そのまま
+                </button>
+              </div>
+            </div>
+          ) : narrowChance ? (
+            <div className="flex items-center justify-between rounded-lg border border-slate-800/90 bg-slate-900/60 px-2.5 py-1 text-[11px] text-slate-400">
+              <span>⏳ 次の決戦チャンスまで</span>
+              <span className="font-mono font-bold text-cyan-300">
+                {narrowChance.nextChanceSec}秒
+              </span>
+            </div>
+          ) : null}
+
+          {narrowNotice && (
+            <p className="text-center text-[11px] font-bold text-rose-300">
+              ⚠️ {narrowNotice}
+            </p>
+          )}
         </div>
       ) : isCelebratingWin ? (
         isSevenAligned ? (

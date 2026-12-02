@@ -118,6 +118,8 @@ export function summarizeTradeRecords(
       winRate: 0,
       totalPnl: 0,
       avgPnl: 0,
+      avgWinPnl: null,
+      avgLossPnl: null,
       maxWinStreak: 0,
       maxLoseStreak: 0,
     };
@@ -126,6 +128,8 @@ export function summarizeTradeRecords(
   let wins = 0;
   let losses = 0;
   let totalPnl = 0;
+  let winPnlSum = 0;
+  let lossAbsPnlSum = 0;
   let currentWin = 0;
   let currentLose = 0;
   let maxWinStreak = 0;
@@ -135,11 +139,13 @@ export function summarizeTradeRecords(
     totalPnl += r.p;
     if (r.o === 'W') {
       wins += 1;
+      winPnlSum += r.p;
       currentWin += 1;
       currentLose = 0;
       if (currentWin > maxWinStreak) maxWinStreak = currentWin;
     } else {
       losses += 1;
+      lossAbsPnlSum += Math.abs(r.p);
       currentLose += 1;
       currentWin = 0;
       if (currentLose > maxLoseStreak) maxLoseStreak = currentLose;
@@ -153,6 +159,8 @@ export function summarizeTradeRecords(
     winRate: (wins / totalTrades) * 100,
     totalPnl,
     avgPnl: totalPnl / totalTrades,
+    avgWinPnl: wins > 0 ? winPnlSum / wins : null,
+    avgLossPnl: losses > 0 ? lossAbsPnlSum / losses : null,
     maxWinStreak,
     maxLoseStreak,
   };
@@ -196,10 +204,19 @@ export function buildShareText(params: {
     summary.totalTrades === 0
       ? '--'
       : `${avgSign}${summary.avgPnl.toFixed(1)} ${unit}`;
+  const avgWinText =
+    summary.avgWinPnl === null
+      ? '--'
+      : `+${summary.avgWinPnl.toFixed(1)} ${unit}`;
+  const avgLossText =
+    summary.avgLossPnl === null
+      ? '--'
+      : `-${summary.avgLossPnl.toFixed(1)} ${unit}`;
 
   return [
     `🎰 PACHI-TRADE ${titleName}${periodLabel}`,
     `💰 収支: ${pnlSign}${summary.totalPnl.toFixed(0)} ${unit}（平均 ${avgText}/戦）`,
+    `⚖️ 利確平均 ${avgWinText} / 損切平均 ${avgLossText}`,
     `📊 勝率: ${winRateText}（${summary.wins}勝 ${summary.losses}敗 / 計${summary.totalTrades}戦）`,
     `🛡️ 取引成立率: ${completionRateText}（${totalEntries}戦中${settledTrades}決着）`,
     `🔥 最大連勝: ${summary.maxWinStreak}連 / 💀 最大連敗: ${summary.maxLoseStreak}連`,

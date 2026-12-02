@@ -11,6 +11,8 @@ import { getCompletionRate, isWinningStreak } from '../game/engine.ts';
 import type {
   EffectStage,
   GameStats,
+  NarrowChanceState,
+  NarrowOption,
   Position,
   SettlementResult,
   Side,
@@ -64,7 +66,12 @@ interface MobileTradeViewProps {
   sakibareActive: boolean;
   stats: GameStats;
   muted: boolean;
+  narrowChance: NarrowChanceState | null;
+  narrowOptions: NarrowOption[];
+  narrowNotice: string | null;
   onEnter: (side: Side) => void;
+  onNarrowWidth: (ratio: number) => void;
+  onSkipNarrowChance: () => void;
   onMidCherryActiveChange: (active: boolean) => void;
   onSevenAligned: () => void;
   onCompletePendingWin: () => void;
@@ -175,7 +182,12 @@ export function MobileTradeView({
   sakibareActive,
   stats,
   muted,
+  narrowChance,
+  narrowOptions,
+  narrowNotice,
   onEnter,
+  onNarrowWidth,
+  onSkipNarrowChance,
   onMidCherryActiveChange,
   onSevenAligned,
   onCompletePendingWin,
@@ -679,6 +691,59 @@ export function MobileTradeView({
                 <span className="text-amber-300">+80%</span>
                 <span className="text-emerald-400">+100%</span>
               </div>
+
+              {/* 決戦チャンス（10秒間のみ展開するコンパクト操作バー） */}
+              {narrowChance?.isActive && (
+                <div
+                  data-testid="mobile-narrow-chance"
+                  className="space-y-1 rounded-lg border border-amber-400/90 bg-gradient-to-r from-amber-950/75 via-rose-950/65 to-amber-950/75 px-2 py-1.5 shadow-[0_0_16px_rgba(251,191,36,0.35)]"
+                >
+                  <div className="flex items-center justify-between text-[10px] font-black text-amber-200">
+                    <span className="animate-pulse">🔥 決戦チャンス!!</span>
+                    <span className="font-mono text-amber-100">
+                      残り {narrowChance.remainingWindowSec}s
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {narrowOptions.map((opt) => (
+                      <button
+                        key={opt.ratio}
+                        type="button"
+                        disabled={!opt.enabled}
+                        onClick={() => onNarrowWidth(opt.ratio)}
+                        title={opt.disabledReason ?? undefined}
+                        className={`cursor-pointer flex-1 rounded border px-1.5 py-1 font-mono text-[10px] font-black leading-tight transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
+                          opt.enabled
+                            ? 'border-amber-300 bg-amber-500/30 text-white'
+                            : 'border-slate-700 bg-slate-900/90 text-slate-400'
+                        }`}
+                      >
+                        <div>
+                          {opt.label}(±{opt.nextWidth})
+                        </div>
+                        {opt.disabledReason && (
+                          <div className="text-[8px] font-bold text-rose-300">
+                            {opt.disabledReason}
+                          </div>
+                        )}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={onSkipNarrowChance}
+                      className="cursor-pointer shrink-0 rounded border border-slate-600 bg-slate-800 px-2 py-1 text-[10px] font-bold text-slate-200 active:scale-95"
+                    >
+                      維持
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {narrowNotice && (
+                <p className="text-center text-[10px] font-bold text-rose-300">
+                  ⚠️ {narrowNotice}
+                </p>
+              )}
             </div>
           ) : pendingWinSettlement ? (
             sevenAligned ? (
@@ -730,10 +795,20 @@ export function MobileTradeView({
 
           {/* 下部丸アイコンバー（⚙ / サウンド / 演出パターン / メイン切替） */}
           <div className="flex items-center justify-between pt-0.5">
-            <span className="font-mono text-[10px] text-slate-400">
-              {isRoundActive
-                ? `目標幅 ±${targetWidth}`
-                : '⚡ 先バレ期待度 約20%'}
+            <span className="truncate pr-2 font-mono text-[10px] text-slate-400">
+              {position
+                ? `幅 ±${position.targetWidth}${
+                    position.narrowCount > 0
+                      ? `(初期±${position.initialWidth})`
+                      : ''
+                  }${
+                    narrowChance && !narrowChance.isActive
+                      ? ` ・決戦 ${narrowChance.nextChanceSec}s`
+                      : ''
+                  }`
+                : isRoundActive
+                  ? `目標幅 ±${targetWidth}`
+                  : '⚡ 先バレ期待度 約20%'}
             </span>
 
             <div className="flex items-center gap-2">

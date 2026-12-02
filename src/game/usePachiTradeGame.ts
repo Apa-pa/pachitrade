@@ -16,9 +16,15 @@ import {
 } from './effects.ts';
 import {
   applySettlementToStats,
+  calculateProgress,
   createPosition,
+  determineEffectStage,
   evaluatePositionTick,
+  getNarrowChanceState,
+  getNarrowOptions,
+  narrowPosition,
   recordEntryToStats,
+  skipNarrowChance as skipNarrowChanceOnPosition,
 } from './engine.ts';
 import {
   appendTradeRecord,
@@ -36,6 +42,9 @@ import { loadStats, resetStatsStorage, saveStats } from './storage.ts';
 import type {
   EffectStage,
   GameStats,
+  NarrowChanceState,
+  NarrowCutinInfo,
+  NarrowOption,
   Position,
   SettlementResult,
   Side,
@@ -104,6 +113,9 @@ export function usePachiTradeGame() {
     loadTradeHistory(statsProfile.maxHistoryCount),
   );
   const [muted, setMuted] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [narrowCutin, setNarrowCutin] = useState<NarrowCutinInfo | null>(null);
+  const [narrowNotice, setNarrowNotice] = useState<string | null>(null);
 
   // 高頻度ティックコールバック内から最新ステートを同期参照するためのRef
   const positionRef = useRef<Position | null>(null);
@@ -119,6 +131,9 @@ export function usePachiTradeGame() {
   const skullAlignedRef = useRef<boolean>(false);
   const progressHistoryRef = useRef<ProgressSample[]>([]);
   const sakibareTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const narrowCutinTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const narrowNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastPlayedChanceKeyRef = useRef<string | null>(null);
   const feedRef = useRef<PriceFeed | null>(null);
 
   useEffect(() => {
@@ -197,6 +212,16 @@ export function usePachiTradeGame() {
         setProgressDelta(0);
         setCurrentPnl(evaluation.settlement.pnl);
         setEffectStage('neutral');
+        setNarrowCutin(null);
+        setNarrowNotice(null);
+        if (narrowCutinTimerRef.current) {
+          clearTimeout(narrowCutinTimerRef.current);
+          narrowCutinTimerRef.current = null;
+        }
+        if (narrowNoticeTimerRef.current) {
+          clearTimeout(narrowNoticeTimerRef.current);
+          narrowNoticeTimerRef.current = null;
+        }
 
         if (evaluation.settlement.outcome === 'LOSE') {
           // 負け確定時: スロット出目演出ではドクロを揃えてから負け画面へ
@@ -300,6 +325,17 @@ export function usePachiTradeGame() {
     setLatestCandle(null);
     setCurrentPrice(null);
     setPrevPrice(null);
+    setNarrowCutin(null);
+    setNarrowNotice(null);
+    lastPlayedChanceKeyRef.current = null;
+    if (narrowCutinTimerRef.current) {
+      clearTimeout(narrowCutinTimerRef.current);
+      narrowCutinTimerRef.current = null;
+    }
+    if (narrowNoticeTimerRef.current) {
+      clearTimeout(narrowNoticeTimerRef.current);
+      narrowNoticeTimerRef.current = null;
+    }
 
     const feed = createPriceFeed(mode);
     feedRef.current = feed;
@@ -382,14 +418,55 @@ export function usePachiTradeGame() {
     return () => clearInterval(timer);
   }, [effectPattern, position !== null, effectStage]);
 
-  /** 先バレタイマーのクリーンアップ */
+  /** 先バレ・ナローイングタイマーのクリーンアップ */
   useEffect(() => {
     return () => {
       if (sakibareTimerRef.current) {
         clearTimeout(sakibareTimerRef.current);
       }
+      if (narrowCutinTimerRef.current) {
+        clearTimeout(narrowCutinTimerRef.current);
+      }
+      if (narrowNoticeTimerRef.current) {
+        clearTimeout(narrowNoticeTimerRef.current);
+      }
     };
   }, []);
+
+  /** ポジション保有中のみ 500ms 間隔で現在時刻を更新し、90秒ごとの決戦チャンスを駆動する */
+  const activePositionId = position?.id ?? null;
+  useEffect(() => {
+    if (!activePositionId) {
+      lastPlayedChanceKeyRef.current = null;
+      return;
+    }
+
+    setNowMs(Date.now());
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 500);
+
+    return () => clearInterval(timer);
+  }, [activePositionId]);
+
+  const narrowChance: NarrowChanceState | null = position
+    ? getNarrowChanceState(position, nowMs)
+    : null;
+  const narrowOptions: NarrowOption[] = position
+    ? getNarrowOptions(position, currentPrice)
+    : [];
+
+  /** 決戦チャンス発生時に1回だけ効果音を鳴らす */
+  const activeChanceKey =
+    position && narrowChance?.isActive
+      ? `${position.id}:${narrowChance.chanceIndex}`
+      : null;
+  useEffect(() => {
+    if (!activeChanceKey) return;
+    if (lastPlayedChanceKeyRef.current === activeChanceKey) return;
+    lastPlayedChanceKeyRef.current = activeChanceKey;
+    soundEngine.playNarrowChance();
+  }, [activeChanceKey]);
 
   /** ポジション保有中（未決着状態）のページ離脱・リロードを警告する */
   useEffect(() => {
@@ -455,6 +532,10 @@ export function usePachiTradeGame() {
       setStats(nextStats);
 
       setPosition(newPos);
+      setNowMs(newPos.enteredAt);
+      setNarrowCutin(null);
+      setNarrowNotice(null);
+      lastPlayedChanceKeyRef.current = null;
       setProgress(0);
       setProgressDelta(0);
       setCurrentPnl(0);
@@ -462,6 +543,111 @@ export function usePachiTradeGame() {
     },
     [targetWidth, meta.defaultTargetWidth, settlement],
   );
+
+  /** 決戦チャンス通知メッセージを表示し、一定時間後に自動消去する */
+  const showNarrowNotice = useCallback((message: string) => {
+    setNarrowNotice(message);
+    if (narrowNoticeTimerRef.current) {
+      clearTimeout(narrowNoticeTimerRef.current);
+    }
+    narrowNoticeTimerRef.current = setTimeout(() => {
+      setNarrowNotice(null);
+      narrowNoticeTimerRef.current = null;
+    }, 2500);
+  }, []);
+
+  /** 決戦チャンス: 値幅を狭める（狭める方向のみ・現在価格より内側不可） */
+  const narrowWidth = useCallback(
+    (ratio: number) => {
+      const activePos = positionRef.current;
+      const price = currentPriceRef.current;
+      if (!activePos || price === null) return;
+
+      const chance = getNarrowChanceState(activePos, Date.now());
+      if (!chance.isActive) {
+        showNarrowNotice('受付時間が終了しました');
+        return;
+      }
+
+      const narrowed = narrowPosition(
+        activePos,
+        ratio,
+        price,
+        chance.chanceIndex,
+      );
+      if (!narrowed) {
+        showNarrowNotice('価格変動または下限のため変更できませんでした');
+        return;
+      }
+
+      // 直後の高頻度ティックで古い positionRef により上書きされないよう同期更新を先に行う
+      positionRef.current = narrowed;
+      setPosition(narrowed);
+
+      soundEngine.unlock();
+      soundEngine.playNarrowExecute();
+
+      const snap = calculateProgress(narrowed, price);
+      const nextStage = determineEffectStage(snap.clampedProgress);
+      progressHistoryRef.current = [
+        { time: Date.now(), progress: snap.clampedProgress },
+      ];
+      setProgress(snap.clampedProgress);
+      setProgressDelta(0);
+      setCurrentPnl(snap.rawPnl);
+
+      const prevStage = effectStageRef.current;
+      if (prevStage !== nextStage) {
+        effectStageRef.current = nextStage;
+        setEffectStage(nextStage);
+        if (effectPatternRef.current === 'neon') {
+          if (nextStage === 'gekiatsu') {
+            soundEngine.playGekiatsuCutin();
+          } else if (nextStage === 'pinch') {
+            soundEngine.playPinchWarning();
+          }
+        }
+      }
+
+      setNarrowNotice(null);
+      if (narrowNoticeTimerRef.current) {
+        clearTimeout(narrowNoticeTimerRef.current);
+        narrowNoticeTimerRef.current = null;
+      }
+
+      setNarrowCutin({
+        fromWidth: activePos.targetWidth,
+        toWidth: narrowed.targetWidth,
+        ratio,
+      });
+      if (narrowCutinTimerRef.current) {
+        clearTimeout(narrowCutinTimerRef.current);
+      }
+      narrowCutinTimerRef.current = setTimeout(() => {
+        setNarrowCutin(null);
+        narrowCutinTimerRef.current = null;
+      }, 1200);
+    },
+    [showNarrowNotice],
+  );
+
+  /** 決戦チャンス: 今回の変更を見送る（「そのまま」） */
+  const skipNarrowChance = useCallback(() => {
+    const activePos = positionRef.current;
+    if (!activePos) return;
+
+    const chance = getNarrowChanceState(activePos, Date.now());
+    if (!chance.isActive) return;
+
+    const skipped = skipNarrowChanceOnPosition(activePos, chance.chanceIndex);
+    positionRef.current = skipped;
+    setPosition(skipped);
+    setNarrowNotice(null);
+    if (narrowNoticeTimerRef.current) {
+      clearTimeout(narrowNoticeTimerRef.current);
+      narrowNoticeTimerRef.current = null;
+    }
+  }, []);
 
   /** 勝ち確定中の中段チェリー降臨状態の切り替え */
   const notifyMidCherryHit = useCallback((active: boolean) => {
@@ -647,7 +833,13 @@ export function usePachiTradeGame() {
     tradeHistory,
     statsProfile,
     muted,
+    narrowChance,
+    narrowOptions,
+    narrowCutin,
+    narrowNotice,
     enterPosition,
+    narrowWidth,
+    skipNarrowChance,
     notifyMidCherryHit,
     notifySevenAligned,
     completePendingWin,

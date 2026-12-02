@@ -6,14 +6,48 @@ export interface Position {
   id: string;
   side: Side;
   entryPrice: number;
+  /** エントリー時の初期目標幅 */
+  initialWidth: number;
   targetWidth: number;
   tpPrice: number;
   slPrice: number;
   enteredAt: number;
+  /** 値幅を狭めた回数 */
+  narrowCount: number;
+  /** 処理済み／スキップ済みの最新決戦チャンス回次 */
+  lastChanceIndex: number;
   /** 同ポジション内で一度でも到達した最小進捗率（逆転大当たり判定用） */
   minProgressReached: number;
   /** エントリー時に先バレ演出が発生したか */
   isSakibare: boolean;
+}
+
+/** 決戦チャンス（値幅縮小）の受付状態 */
+export interface NarrowChanceState {
+  /** 現在10秒間の受付ウィンドウ内かつ未処理か */
+  isActive: boolean;
+  /** 現在の回次（0〜） */
+  chanceIndex: number;
+  /** 受付中の残り秒数（1〜10、非アクティブ時は 0） */
+  remainingWindowSec: number;
+  /** 次回チャンスまでの残り秒数（アクティブ時は 0） */
+  nextChanceSec: number;
+}
+
+/** 値幅縮小プリセットの選択肢状態 */
+export interface NarrowOption {
+  ratio: number;
+  label: string;
+  nextWidth: number;
+  enabled: boolean;
+  disabledReason: string | null;
+}
+
+/** 値幅縮小実行時のカットイン演出情報 */
+export interface NarrowCutinInfo {
+  fromWidth: number;
+  toWidth: number;
+  ratio: number;
 }
 
 /** 進捗に応じた演出ステージ */
@@ -34,6 +68,7 @@ export interface SettlementResult {
   entryPrice: number;
   exitPrice: number;
   pnl: number;
+  initialWidth: number;
   targetWidth: number;
   streakAfter: number;
   wasComeback: boolean;
@@ -80,6 +115,10 @@ export interface StatsPeriodSummary {
   winRate: number;
   totalPnl: number;
   avgPnl: number;
+  /** 勝ちトレードの平均損益（0勝時は null） */
+  avgWinPnl: number | null;
+  /** 負けトレードの損益絶対値の平均（0敗時は null） */
+  avgLossPnl: number | null;
   maxWinStreak: number;
   maxLoseStreak: number;
 }

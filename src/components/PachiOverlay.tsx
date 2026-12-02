@@ -3,6 +3,7 @@ import type { InstrumentMeta } from '../feeds/index.ts';
 import type { EffectPatternId } from '../game/effects.ts';
 import type {
   EffectStage,
+  NarrowCutinInfo,
   SettlementResult,
   TradeOutcome,
 } from '../game/types.ts';
@@ -19,6 +20,7 @@ interface PachiOverlayProps {
   skullAligned: boolean;
   pendingWinOutcome: TradeOutcome | null;
   sakibareActive: boolean;
+  narrowCutin: NarrowCutinInfo | null;
   settlement: SettlementResult | null;
   meta: InstrumentMeta;
   onDismissSettlement: () => void;
@@ -35,6 +37,7 @@ export function PachiOverlay({
   skullAligned,
   pendingWinOutcome,
   sakibareActive,
+  narrowCutin,
   settlement,
   meta,
   onDismissSettlement,
@@ -198,6 +201,27 @@ export function PachiOverlay({
         </div>
       )}
 
+      {/* 2.5 値幅縮小実行時の「決戦突入!!」カットイン */}
+      {narrowCutin && !settlement && (
+        <div
+          aria-hidden="true"
+          data-testid="narrow-cutin"
+          className="pointer-events-none fixed inset-x-0 top-1/3 z-40 flex -translate-y-1/2 justify-center px-4"
+        >
+          <div className="animate-cutin-slide relative overflow-hidden rounded-xl border-2 border-amber-300 bg-gradient-to-r from-amber-700/95 via-rose-600/95 to-amber-700/95 px-7 py-3 text-center shadow-[0_0_45px_rgba(251,191,36,0.85)]">
+            <div className="flex items-center justify-center gap-2 text-2xl font-black tracking-widest text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)] sm:text-3xl">
+              <ZapIcon className="h-6 w-6 text-yellow-200 sm:h-8 sm:w-8" />
+              <span>決戦突入!!</span>
+              <ZapIcon className="h-6 w-6 text-yellow-200 sm:h-8 sm:w-8" />
+            </div>
+            <p className="mt-0.5 font-mono text-xs font-extrabold tracking-wider text-yellow-100">
+              値幅縮小 ±{narrowCutin.fromWidth} → ±{narrowCutin.toWidth}{' '}
+              {meta.unit}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* 3. 決着オーバーレイ（WIN / 逆転大当たり / LOSE） */}
       {settlement && (
         <div
@@ -244,6 +268,12 @@ export function PachiOverlay({
               {settlement.side} ({settlement.entryPrice.toFixed(meta.decimals)} →{' '}
               {settlement.exitPrice.toFixed(meta.decimals)} {meta.unit})
             </p>
+            {settlement.targetWidth < settlement.initialWidth && (
+              <p className="mt-1 font-mono text-[11px] font-bold text-amber-300">
+                🔥 値幅縮小: ±{settlement.initialWidth} → ±
+                {settlement.targetWidth} {meta.unit}
+              </p>
+            )}
 
             {/* 獲得・損失スコア */}
             <div className="my-5 rounded-2xl border border-white/10 bg-black/40 p-4">

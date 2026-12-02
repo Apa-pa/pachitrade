@@ -194,8 +194,8 @@ async function downloadStatsCardPng(params: {
   ctx.fillText(periodText, width - 64 - badgeW / 2, 93);
   ctx.textAlign = 'left';
 
-  // メイン収支カード（合計収支＋1トレード平均収支）
-  drawRoundedRect(ctx, 64, 182, width - 128, 162, 20);
+  // メイン収支カード（合計収支＋1トレード平均収支＋利確平均／損切平均）
+  drawRoundedRect(ctx, 64, 174, width - 128, 188, 20);
   ctx.fillStyle = 'rgba(5, 8, 17, 0.85)';
   ctx.fill();
   ctx.lineWidth = 1.5;
@@ -204,7 +204,7 @@ async function downloadStatsCardPng(params: {
 
   ctx.fillStyle = '#94a3b8';
   ctx.font = 'bold 20px "Noto Sans JP", system-ui, sans-serif';
-  ctx.fillText('仮想収支', 96, 226);
+  ctx.fillText('仮想収支', 96, 212);
 
   const pnlSign = summary.totalPnl >= 0 ? '+' : '';
   ctx.fillStyle =
@@ -213,14 +213,14 @@ async function downloadStatsCardPng(params: {
       : summary.totalPnl < 0
         ? '#fb7185'
         : '#f1f5f9';
-  ctx.font = '900 64px monospace';
-  ctx.fillText(`${pnlSign}${summary.totalPnl.toFixed(0)} ${unit}`, 96, 304);
+  ctx.font = '900 60px monospace';
+  ctx.fillText(`${pnlSign}${summary.totalPnl.toFixed(0)} ${unit}`, 96, 282);
 
   // 右側: 1トレード平均収支
   ctx.textAlign = 'right';
   ctx.fillStyle = '#94a3b8';
   ctx.font = 'bold 20px "Noto Sans JP", system-ui, sans-serif';
-  ctx.fillText('1トレード平均収支', width - 96, 226);
+  ctx.fillText('1トレード平均収支', width - 96, 212);
 
   const avgSign = summary.avgPnl >= 0 ? '+' : '';
   const avgText =
@@ -233,8 +233,46 @@ async function downloadStatsCardPng(params: {
       : summary.avgPnl >= 0
         ? '#67e8f9'
         : '#fda4af';
-  ctx.font = '900 42px monospace';
-  ctx.fillText(avgText, width - 96, 296);
+  ctx.font = '900 40px monospace';
+  ctx.fillText(avgText, width - 96, 278);
+  ctx.textAlign = 'left';
+
+  // 仕切り線
+  ctx.beginPath();
+  ctx.moveTo(96, 304);
+  ctx.lineTo(width - 96, 304);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+  ctx.stroke();
+
+  // 下段: 利確平均（左）・損切平均（右）
+  const avgWinLabel = '利確平均  ';
+  const avgWinValue =
+    summary.avgWinPnl === null
+      ? '--'
+      : `+${summary.avgWinPnl.toFixed(1)} ${unit}`;
+  ctx.font = 'bold 18px "Noto Sans JP", system-ui, sans-serif';
+  ctx.fillStyle = '#94a3b8';
+  ctx.textAlign = 'left';
+  ctx.fillText(avgWinLabel, 96, 342);
+  const winLabelWidth = ctx.measureText(avgWinLabel).width;
+  ctx.font = '900 22px monospace';
+  ctx.fillStyle = summary.avgWinPnl === null ? '#cbd5e1' : '#34d399';
+  ctx.fillText(avgWinValue, 96 + winLabelWidth, 342);
+
+  const avgLossLabel = '損切平均  ';
+  const avgLossValue =
+    summary.avgLossPnl === null
+      ? '--'
+      : `-${summary.avgLossPnl.toFixed(1)} ${unit}`;
+  ctx.textAlign = 'right';
+  ctx.font = '900 22px monospace';
+  ctx.fillStyle = summary.avgLossPnl === null ? '#cbd5e1' : '#fb7185';
+  ctx.fillText(avgLossValue, width - 96, 342);
+  const lossValueWidth = ctx.measureText(avgLossValue).width;
+  ctx.font = 'bold 18px "Noto Sans JP", system-ui, sans-serif';
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText(avgLossLabel, width - 96 - lossValueWidth, 342);
   ctx.textAlign = 'left';
 
   // 下段4カード（勝率 / 取引成立率 / 最大連勝 / 最大連敗）
@@ -283,8 +321,8 @@ async function downloadStatsCardPng(params: {
   const cardW = (width - 128 - cardGap * 3) / 4;
   cards.forEach((c, idx) => {
     const cx = 64 + idx * (cardW + cardGap);
-    const cy = 368;
-    drawRoundedRect(ctx, cx, cy, cardW, 152, 18);
+    const cy = 380;
+    drawRoundedRect(ctx, cx, cy, cardW, 148, 18);
     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
     ctx.fill();
     ctx.lineWidth = 1.5;
@@ -293,21 +331,21 @@ async function downloadStatsCardPng(params: {
 
     ctx.fillStyle = '#94a3b8';
     ctx.font = 'bold 18px "Noto Sans JP", system-ui, sans-serif';
-    ctx.fillText(c.title, cx + 22, cy + 40);
+    ctx.fillText(c.title, cx + 22, cy + 38);
 
     ctx.fillStyle = c.color;
     ctx.font = '900 36px monospace';
-    ctx.fillText(c.value, cx + 22, cy + 94);
+    ctx.fillText(c.value, cx + 22, cy + 90);
 
     ctx.fillStyle = '#cbd5e1';
     ctx.font = 'bold 15px "Noto Sans JP", system-ui, sans-serif';
-    ctx.fillText(c.sub, cx + 22, cy + 128);
+    ctx.fillText(c.sub, cx + 22, cy + 124);
   });
 
   // フッターURL
   ctx.fillStyle = '#64748b';
   ctx.font = 'bold 16px monospace';
-  ctx.fillText(`#PachiTrade  |  ${PUBLIC_APP_URL}`, 64, height - 52);
+  ctx.fillText(`#PachiTrade  |  ${PUBLIC_APP_URL}`, 64, height - 48);
 
   const link = document.createElement('a');
   link.download = 'pachi-trade-stats.png';
@@ -581,45 +619,82 @@ export function StatsModal({
               {displayName} の戦績
             </p>
 
-            {/* 収支＆1トレードあたり平均収支 */}
-            <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-slate-800/90 bg-[#050812]/90 p-3 sm:grid-cols-2 sm:items-center">
-              <div>
-                <div className="text-[10px] font-bold text-slate-400">
-                  仮想収支
+            {/* 収支＆1トレードあたり平均収支＋利確平均／損切平均 */}
+            <div className="mt-3 rounded-xl border border-slate-800/90 bg-[#050812]/90 p-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:items-center">
+                <div>
+                  <div className="text-[10px] font-bold text-slate-400">
+                    仮想収支
+                  </div>
+                  <div
+                    className={`font-mono text-2xl font-black tracking-tight sm:text-3xl ${
+                      summary.totalPnl > 0
+                        ? 'text-emerald-400'
+                        : summary.totalPnl < 0
+                          ? 'text-rose-400'
+                          : 'text-slate-100'
+                    }`}
+                  >
+                    {summary.totalPnl >= 0 ? '+' : ''}
+                    {summary.totalPnl.toFixed(0)}{' '}
+                    <span className="text-sm font-bold text-slate-400">
+                      {unit}
+                    </span>
+                  </div>
                 </div>
-                <div
-                  className={`font-mono text-2xl font-black tracking-tight sm:text-3xl ${
-                    summary.totalPnl > 0
-                      ? 'text-emerald-400'
-                      : summary.totalPnl < 0
-                        ? 'text-rose-400'
-                        : 'text-slate-100'
-                  }`}
-                >
-                  {summary.totalPnl >= 0 ? '+' : ''}
-                  {summary.totalPnl.toFixed(0)}{' '}
-                  <span className="text-sm font-bold text-slate-400">
-                    {unit}
-                  </span>
+
+                <div className="sm:text-right">
+                  <div className="text-[10px] font-bold text-slate-400">
+                    1トレード平均収支
+                  </div>
+                  <div
+                    className={`font-mono text-lg font-black sm:text-xl ${
+                      summary.totalTrades === 0
+                        ? 'text-slate-400'
+                        : summary.avgPnl >= 0
+                          ? 'text-cyan-300'
+                          : 'text-rose-300'
+                    }`}
+                  >
+                    {summary.totalTrades === 0
+                      ? `-- ${unit}`
+                      : `${summary.avgPnl >= 0 ? '+' : ''}${summary.avgPnl.toFixed(1)} ${unit}`}
+                  </div>
                 </div>
               </div>
 
-              <div className="sm:text-right">
-                <div className="text-[10px] font-bold text-slate-400">
-                  1トレード平均収支
+              <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-800/80 pt-2">
+                <div className="flex items-baseline justify-between gap-1">
+                  <span className="text-[10px] font-bold text-slate-400">
+                    利確平均
+                  </span>
+                  <span
+                    className={`font-mono text-xs font-black sm:text-sm ${
+                      summary.avgWinPnl === null
+                        ? 'text-slate-400'
+                        : 'text-emerald-400'
+                    }`}
+                  >
+                    {summary.avgWinPnl === null
+                      ? '--'
+                      : `+${summary.avgWinPnl.toFixed(1)} ${unit}`}
+                  </span>
                 </div>
-                <div
-                  className={`font-mono text-lg font-black sm:text-xl ${
-                    summary.totalTrades === 0
-                      ? 'text-slate-400'
-                      : summary.avgPnl >= 0
-                        ? 'text-cyan-300'
-                        : 'text-rose-300'
-                  }`}
-                >
-                  {summary.totalTrades === 0
-                    ? `-- ${unit}`
-                    : `${summary.avgPnl >= 0 ? '+' : ''}${summary.avgPnl.toFixed(1)} ${unit}`}
+                <div className="flex items-baseline justify-between gap-1">
+                  <span className="text-[10px] font-bold text-slate-400">
+                    損切平均
+                  </span>
+                  <span
+                    className={`font-mono text-xs font-black sm:text-sm ${
+                      summary.avgLossPnl === null
+                        ? 'text-slate-400'
+                        : 'text-rose-400'
+                    }`}
+                  >
+                    {summary.avgLossPnl === null
+                      ? '--'
+                      : `-${summary.avgLossPnl.toFixed(1)} ${unit}`}
+                  </span>
                 </div>
               </div>
             </div>

@@ -7,9 +7,15 @@ import {
   determineEffectStage,
   evaluatePositionTick,
   getCompletionRate,
+  getNarrowChanceState,
+  getNarrowMinWidth,
+  getNarrowOptions,
   getUnsettledCount,
   isWinningStreak,
+  NARROW_INTERVAL_MS,
+  narrowPosition,
   recordEntryToStats,
+  skipNarrowChance,
 } from './engine.ts';
 import { normalizeStats } from './storage.ts';
 import type { GameStats } from './types.ts';
@@ -195,4 +201,116 @@ test('pricePath 内の一時的な -80% 到達も逆転大当たり判定・最�
   pos = midEval.updatedPosition;
   const winEval = evaluatePositionTick(pos, 90030, baseStats);
   assert.equal(winEval.settlement?.outcome, 'COMEBACK_WIN');
+});
+
+test('getNarrowChanceState が90秒ごと・10秒間受付および見送り済み状態を正しく判定する', () => {
+  const enteredAt = 1_000_000;
+  const pos = createPosition('LONG', 90000, 30, false, enteredAt);
+
+  // 0秒時点: 非アクティブ・残り90秒
+  const s0 = getNarrowChanceState(pos, enteredAt);
+  assert.equal(s0.isActive, false);
+  assert.equal(s0.chanceIndex, 0);
+  assert.equal(s0.nextChanceSec, 90);
+
+  // 89.9秒時点: 非アクティブ・残り1秒
+  const s89 = getNarrowChanceState(pos, enteredAt + NARROW_INTERVAL_MS - 100);
+  assert.equal(s89.isActive, false);
+  assert.equal(s89.nextChanceSec, 1);
+
+  // 90秒時点: アクティブ（1回目・残り10秒）
+  const s90 = getNarrowChanceState(pos, enteredAt + NARROW_INTERVAL_MS);
+  assert.equal(s90.isActive, true);
+  assert.equal(s90.chanceIndex, 1);
+  assert.equal(s90.remainingWindowSec, 10);
+
+  // 99.5秒時点: アクティブ（残り1秒）
+  const s99 = getNarrowChanceState(pos, enteredAt + NARROW_INTERVAL_MS + 9500);
+  assert.equal(s99.isActive, true);
+  assert.equal(s99.remainingWindowSec, 1);
+
+  // 100秒時点: 受付終了・次回まで80秒
+  const s100 = getNarrowChanceState(pos, enteredAt + NARROW_INTERVAL_MS + 10_000);
+  assert.equal(s100.isActive, false);
+  assert.equal(s100.nextChanceSec, 80);
+
+  // 180秒時点: アクティブ（2回目）
+  const s180 = getNarrowChanceState(pos, enteredAt + NARROW_INTERVAL_MS * 2);
+  assert.equal(s180.isActive, true);
+  assert.equal(s180.chanceIndex, 2);
+
+  // 1回目を見送り済みなら95秒時点でも非アクティブ・2回目まで残り85秒
+  const skipped = skipNarrowChance(pos, 1);
+  const s95Skipped = getNarrowChanceState(
+    skipped,
+    enteredAt + NARROW_INTERVAL_MS + 5000,
+  );
+  assert.equal(s95Skipped.isActive, false);
+  assert.equal(s95Skipped.nextChanceSec, 85);
+});
+
+test('getNarrowOptions と narrowPosition が狭める方向・現在値制限・下限・対称TP/SLを正しく制御する', () => {
+  assert.equal(getNarrowMinWidth(30), 6);
+  assert.equal(getNarrowMinWidth(100), 20);
+
+  const pos = createPosition('LONG', 90000, 30, false, 1_000_000);
+
+  // 建値と同値なら ×0.7(21), ×0.5(15) ともに有効
+  const optsAtEntry = getNarrowOptions(pos, 90000);
+  assert.equal(optsAtEntry[0].nextWidth, 21);
+  assert.equal(optsAtEntry[0].enabled, true);
+  assert.equal(optsAtEntry[1].nextWidth, 15);
+  assert.equal(optsAtEntry[1].enabled, true);
+
+  // 含み益/損が ±16 のとき ×0.5(15) は現在値超過で不可、×0.7(21) は有効
+  const optsAt16 = getNarrowOptions(pos, 90016);
+  assert.equal(optsAt16[0].enabled, true);
+  assert.equal(optsAt16[1].enabled, false);
+  assert.equal(optsAt16[1].disabledReason, '現在値超過');
+  assert.equal(narrowPosition(pos, 0.5, 90016, 1), null);
+
+  // 広げる方向や範囲外倍率は拒否
+  assert.equal(narrowPosition(pos, 1.0, 90000, 1), null);
+  assert.equal(narrowPosition(pos, 1.5, 90000, 1), null);
+  assert.equal(narrowPosition(pos, 0, 90000, 1), null);
+
+  // ×0.7 縮小後は左右対称の TP=90021 / SL=89979、initialWidth=30 維持
+  const narrowed = narrowPosition(pos, 0.7, 90005, 1);
+  assert.ok(narrowed);
+  assert.equal(narrowed.initialWidth, 30);
+  assert.equal(narrowed.targetWidth, 21);
+  assert.equal(narrowed.tpPrice, 90021);
+  assert.equal(narrowed.slPrice, 89979);
+  assert.equal(narrowed.narrowCount, 1);
+  assert.equal(narrowed.lastChanceIndex, 1);
+
+  // 下限チェック: 初期幅30で現在幅8のとき下限6未満になる ×0.7(5)・×0.5(4) は不可
+  const nearMinPos = { ...pos, targetWidth: 8 };
+  const optsNearMin = getNarrowOptions(nearMinPos, 90000);
+  assert.equal(optsNearMin[0].enabled, false);
+  assert.equal(optsNearMin[0].disabledReason, '下限到達');
+  assert.equal(optsNearMin[1].enabled, false);
+  assert.equal(optsNearMin[1].disabledReason, '下限到達');
+  assert.equal(narrowPosition(nearMinPos, 0.7, 90000, 2), null);
+});
+
+test('縮小後も逆転大当たり権利が保持され、決着損益は現在のtargetWidth・initialWidthが記録される', () => {
+  let pos = createPosition('LONG', 90000, 30, false, 1_000_000);
+  // 一度 -80% 以下（89976 = -24 = -80%）へ到達して逆転権利獲得
+  const pinchEval = evaluatePositionTick(pos, 89976, baseStats);
+  assert.equal(pinchEval.settlement, null);
+  pos = pinchEval.updatedPosition;
+  assert.ok(pos.minProgressReached <= -80);
+
+  // その後 90005 まで戻った状態で ×0.7 (幅21) に縮小
+  const narrowed = narrowPosition(pos, 0.7, 90005, 1);
+  assert.ok(narrowed);
+  assert.ok(narrowed.minProgressReached <= -80);
+
+  // 狭まった TP (90021) 到達で逆転大当たり、損益 +21、initialWidth=30
+  const winEval = evaluatePositionTick(narrowed, 90021, baseStats);
+  assert.equal(winEval.settlement?.outcome, 'COMEBACK_WIN');
+  assert.equal(winEval.settlement?.pnl, 21);
+  assert.equal(winEval.settlement?.targetWidth, 21);
+  assert.equal(winEval.settlement?.initialWidth, 30);
 });

@@ -1,11 +1,22 @@
 import type {
   EffectStage,
   GameStats,
+  NarrowChanceState,
+  NarrowOption,
   Position,
   SettlementResult,
   Side,
   TradeOutcome,
 } from './types.ts';
+
+/** 決戦チャンスの発生間隔（ミリ秒） */
+export const NARROW_INTERVAL_MS = 90_000;
+/** 決戦チャンスの受付ウィンドウ時間（ミリ秒） */
+export const NARROW_WINDOW_MS = 10_000;
+/** 値幅縮小の下限倍率（初期幅に対する割合） */
+export const NARROW_MIN_RATIO = 0.2;
+/** 値幅縮小の選択プリセット倍率 */
+export const NARROW_PRESETS = [0.7, 0.5] as const;
 
 /** 進捗計算結果 */
 export interface ProgressSnapshot {
@@ -28,6 +39,7 @@ export function createPosition(
   entryPrice: number,
   targetWidth: number,
   isSakibare: boolean,
+  enteredAt = Date.now(),
 ): Position {
   const tpPrice =
     side === 'LONG' ? entryPrice + targetWidth : entryPrice - targetWidth;
@@ -35,13 +47,16 @@ export function createPosition(
     side === 'LONG' ? entryPrice - targetWidth : entryPrice + targetWidth;
 
   return {
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    id: `${enteredAt}-${Math.random().toString(36).slice(2, 7)}`,
     side,
     entryPrice,
+    initialWidth: targetWidth,
     targetWidth,
     tpPrice,
     slPrice,
-    enteredAt: Date.now(),
+    enteredAt,
+    narrowCount: 0,
+    lastChanceIndex: 0,
     minProgressReached: 0,
     isSakibare,
   };
@@ -153,6 +168,7 @@ function evaluateSinglePrice(
         entryPrice: position.entryPrice,
         exitPrice: position.tpPrice,
         pnl: position.targetWidth,
+        initialWidth: position.initialWidth,
         targetWidth: position.targetWidth,
         streakAfter: nextStats.streak,
         wasComeback,
@@ -173,6 +189,7 @@ function evaluateSinglePrice(
         entryPrice: position.entryPrice,
         exitPrice: position.slPrice,
         pnl: -position.targetWidth,
+        initialWidth: position.initialWidth,
         targetWidth: position.targetWidth,
         streakAfter: 0,
         wasComeback: false,
@@ -255,4 +272,187 @@ export function getCompletionRate(
   if (stats.totalEntries <= 0) return 0;
   const rate = (stats.settledTrades / stats.totalEntries) * 100;
   return Math.min(100, Math.max(0, rate));
+}
+
+/** 初期幅に対する縮小後の最小許容幅を計算する */
+export function getNarrowMinWidth(initialWidth: number): number {
+  return Math.max(1, Math.ceil(initialWidth * NARROW_MIN_RATIO - 1e-9));
+}
+
+/** 現在時刻における決戦チャンス（90秒ごと・10秒間受付）の状態を判定する */
+export function getNarrowChanceState(
+  position: Pick<Position, 'enteredAt' | 'lastChanceIndex'>,
+  now = Date.now(),
+): NarrowChanceState {
+  const elapsedMs = Math.max(0, now - position.enteredAt);
+  const currentWindowIndex = Math.floor(elapsedMs / NARROW_INTERVAL_MS);
+  const offsetInWindow = elapsedMs % NARROW_INTERVAL_MS;
+
+  const isActive =
+    currentWindowIndex >= 1 &&
+    offsetInWindow < NARROW_WINDOW_MS &&
+    position.lastChanceIndex < currentWindowIndex;
+
+  if (isActive) {
+    const remainingWindowSec = Math.max(
+      1,
+      Math.ceil((NARROW_WINDOW_MS - offsetInWindow) / 1000),
+    );
+    return {
+      isActive: true,
+      chanceIndex: currentWindowIndex,
+      remainingWindowSec,
+      nextChanceSec: 0,
+    };
+  }
+
+  const nextChanceAt =
+    position.enteredAt + (currentWindowIndex + 1) * NARROW_INTERVAL_MS;
+  const nextChanceSec = Math.max(1, Math.ceil((nextChanceAt - now) / 1000));
+
+  return {
+    isActive: false,
+    chanceIndex: currentWindowIndex,
+    remainingWindowSec: 0,
+    nextChanceSec,
+  };
+}
+
+/** 値幅縮小プリセット各選択肢の有効性と無効理由を評価する */
+export function getNarrowOptions(
+  position: Pick<Position, 'entryPrice' | 'initialWidth' | 'targetWidth'>,
+  currentPrice: number | null,
+): NarrowOption[] {
+  const minWidth = getNarrowMinWidth(position.initialWidth);
+  const absDiff =
+    currentPrice !== null && Number.isFinite(currentPrice)
+      ? Math.abs(currentPrice - position.entryPrice)
+      : null;
+
+  return NARROW_PRESETS.map((ratio) => {
+    const nextWidth = Math.floor(position.targetWidth * ratio);
+    const label = `×${ratio}`;
+
+    if (
+      nextWidth <= 0 ||
+      nextWidth >= position.targetWidth ||
+      nextWidth < minWidth
+    ) {
+      return {
+        ratio,
+        label,
+        nextWidth,
+        enabled: false,
+        disabledReason: '下限到達',
+      };
+    }
+
+    if (absDiff === null) {
+      return {
+        ratio,
+        label,
+        nextWidth,
+        enabled: false,
+        disabledReason: '価格取得中',
+      };
+    }
+
+    // 狭めた瞬間に TP/SL へ到達する実質的な即時決済を防止する
+    if (absDiff >= nextWidth) {
+      return {
+        ratio,
+        label,
+        nextWidth,
+        enabled: false,
+        disabledReason: '現在値超過',
+      };
+    }
+
+    return {
+      ratio,
+      label,
+      nextWidth,
+      enabled: true,
+      disabledReason: null,
+    };
+  });
+}
+
+/**
+ * ポジションの値幅を指定倍率で狭める（狭める方向のみ・現在価格より内側不可）
+ * 条件を満たさない場合は null を返す
+ */
+export function narrowPosition(
+  position: Position,
+  ratio: number,
+  currentPrice: number,
+  chanceIndex: number,
+): Position | null {
+  if (
+    !Number.isFinite(ratio) ||
+    ratio <= 0 ||
+    ratio >= 1 ||
+    !Number.isFinite(currentPrice)
+  ) {
+    return null;
+  }
+
+  const nextWidth = Math.floor(position.targetWidth * ratio);
+  const minWidth = getNarrowMinWidth(position.initialWidth);
+
+  if (
+    nextWidth <= 0 ||
+    nextWidth >= position.targetWidth ||
+    nextWidth < minWidth
+  ) {
+    return null;
+  }
+
+  if (Math.abs(currentPrice - position.entryPrice) >= nextWidth) {
+    return null;
+  }
+
+  const tpPrice =
+    position.side === 'LONG'
+      ? position.entryPrice + nextWidth
+      : position.entryPrice - nextWidth;
+  const slPrice =
+    position.side === 'LONG'
+      ? position.entryPrice - nextWidth
+      : position.entryPrice + nextWidth;
+
+  // 狭めた後の進捗率で逆転権利（-80%以下）も更新・維持する
+  const nextSnapshot = calculateProgress(
+    {
+      side: position.side,
+      entryPrice: position.entryPrice,
+      targetWidth: nextWidth,
+    },
+    currentPrice,
+  );
+  const minProgressReached = Math.min(
+    position.minProgressReached,
+    nextSnapshot.rawProgress,
+  );
+
+  return {
+    ...position,
+    targetWidth: nextWidth,
+    tpPrice,
+    slPrice,
+    narrowCount: position.narrowCount + 1,
+    lastChanceIndex: Math.max(position.lastChanceIndex, chanceIndex),
+    minProgressReached,
+  };
+}
+
+/** 現在の決戦チャンスを「そのまま（見送り）」として閉じる */
+export function skipNarrowChance(
+  position: Position,
+  chanceIndex: number,
+): Position {
+  return {
+    ...position,
+    lastChanceIndex: Math.max(position.lastChanceIndex, chanceIndex),
+  };
 }

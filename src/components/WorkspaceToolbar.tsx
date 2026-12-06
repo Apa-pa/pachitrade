@@ -1,63 +1,32 @@
-import { EFFECT_PATTERNS, type EffectPatternId } from '../game/effects.ts';
 import { LockIcon, RotateCcwIcon, UnlockIcon } from './Icons.tsx';
 
-interface EffectSelectorProps {
-  selectedPattern: EffectPatternId;
+interface WorkspaceToolbarProps {
   locked: boolean;
-  onSelectPattern: (pattern: EffectPatternId) => void;
   onToggleLock: () => void;
   onResetLayout: () => void;
 }
 
 /**
- * 演出パターン切り替え＆ワークスペース配置操作バー
+ * PC版ワークスペース配置操作バー（レイアウト固定・リセット）
  */
-export function EffectSelector({
-  selectedPattern,
+export function WorkspaceToolbar({
   locked,
-  onSelectPattern,
   onToggleLock,
   onResetLayout,
-}: EffectSelectorProps) {
-  const activeMeta =
-    EFFECT_PATTERNS.find((p) => p.id === selectedPattern) ?? EFFECT_PATTERNS[0];
-
+}: WorkspaceToolbarProps) {
   return (
     <section
-      aria-label="演出パターン・レイアウト操作"
+      aria-label="ワークスペース配置操作"
       className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-700/80 bg-[#0b101d]/90 px-3.5 py-1.5 shadow-[0_0_20px_rgba(15,23,42,0.55)]"
     >
       <div className="flex flex-wrap items-center gap-2.5">
         <span className="text-[11px] font-bold tracking-wider text-amber-300">
-          演出パターン:
+          🎰 ワークスペース配置
         </span>
-        <div
-          className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-700/80 bg-[#05070e] p-0.5"
-          role="group"
-          aria-label="演出パターン切り替え"
-        >
-          {EFFECT_PATTERNS.map((pattern) => {
-            const active = pattern.id === selectedPattern;
-            return (
-              <button
-                key={pattern.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => onSelectPattern(pattern.id)}
-                className={`cursor-pointer rounded-md px-3 py-1 text-xs font-bold transition-all ${
-                  active
-                    ? 'bg-gradient-to-r from-amber-500/25 via-fuchsia-500/25 to-cyan-500/25 text-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.28)] ring-1 ring-amber-400/60'
-                    : 'text-slate-400 hover:text-slate-100'
-                }`}
-              >
-                {pattern.shortLabel}
-              </button>
-            );
-          })}
-        </div>
-
-        <p className="hidden text-[11px] text-slate-400 xl:block">
-          {activeMeta.description}
+        <p className="hidden text-[11px] text-slate-400 md:block">
+          {locked
+            ? '現在のレイアウトを固定中'
+            : 'ドラッグで移動・角ドラッグでリサイズ可能'}
         </p>
       </div>
 

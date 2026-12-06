@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { resolveMobileStageState } from './mobileLayout.ts';
+import {
+  getMobileDefaultChartLogicalRange,
+  resolveMobileStageState,
+} from './mobileLayout.ts';
 
 test('待機中は focusMode=chart でチャートメインとなりミニバーは出ない', () => {
   const res = resolveMobileStageState({
-    effectPattern: 'slot',
     focusMode: 'chart',
     navTab: 'trade',
     hasPosition: false,
@@ -22,7 +24,6 @@ test('待機中は focusMode=chart でチャートメインとなりミニバー
 
 test('保有中かつチャート拡大時はミニスロットバーを表示する', () => {
   const res = resolveMobileStageState({
-    effectPattern: 'slot',
     focusMode: 'chart',
     navTab: 'trade',
     hasPosition: true,
@@ -40,7 +41,6 @@ test('保有中かつチャート拡大時はミニスロットバーを表示�
 
 test('チャート拡大中に決着演出へ入ったら無条件でスロットメインへ自動復帰する', () => {
   const res = resolveMobileStageState({
-    effectPattern: 'slot',
     focusMode: 'chart',
     navTab: 'trade',
     hasPosition: false,
@@ -58,7 +58,6 @@ test('チャート拡大中に決着演出へ入ったら無条件でスロッ�
 
 test('チャートタブ表示中に決着演出へ入った場合もスロットメインへ復帰する', () => {
   const res = resolveMobileStageState({
-    effectPattern: 'slot',
     focusMode: 'chart',
     navTab: 'chart',
     hasPosition: false,
@@ -76,7 +75,6 @@ test('チャートタブ表示中に決着演出へ入った場合もスロッ�
 
 test('決着結果ダイアログ表示中もスロットメインを維持する', () => {
   const res = resolveMobileStageState({
-    effectPattern: 'slot',
     focusMode: 'chart',
     navTab: 'trade',
     hasPosition: false,
@@ -92,20 +90,18 @@ test('決着結果ダイアログ表示中もスロットメインを維持す�
   });
 });
 
-test('ネオン演出時は決着中もチャートメインを維持し切替ボタンを隠す', () => {
-  const res = resolveMobileStageState({
-    effectPattern: 'neon',
-    focusMode: 'slot',
-    navTab: 'trade',
-    hasPosition: false,
-    hasPendingSettlement: false,
-    hasSettlement: true,
+test('getMobileDefaultChartLogicalRange が直近20本＋右余白2本のレンジを返す', () => {
+  assert.deepEqual(getMobileDefaultChartLogicalRange(120), {
+    from: 100,
+    to: 121,
   });
-
-  assert.deepEqual(res, {
-    effectiveFocus: 'chart',
-    isSettlingOrSettled: true,
-    showSlotMiniBar: false,
-    showStageToggle: false,
+  assert.deepEqual(getMobileDefaultChartLogicalRange(80), {
+    from: 60,
+    to: 81,
   });
+  assert.deepEqual(getMobileDefaultChartLogicalRange(10), {
+    from: 0,
+    to: 11,
+  });
+  assert.equal(getMobileDefaultChartLogicalRange(0), null);
 });

@@ -19,6 +19,7 @@ import {
 } from 'react';
 import type { Candle, InstrumentMeta } from '../feeds/index.ts';
 import type { Position } from '../game/types.ts';
+import { getMobileDefaultChartLogicalRange } from '../utils/mobileLayout.ts';
 import { formatIntervalLabel } from '../utils/priceFormat.ts';
 
 interface PriceChartProps {
@@ -77,6 +78,9 @@ export function PriceChart({
   const rafRef = useRef<number | null>(null);
 
   const [lineLabels, setLineLabels] = useState<LineLabelItem[]>([]);
+
+  const isMobile = mobileMode !== undefined;
+  const isMini = mobileMode === 'mini';
 
   useEffect(() => {
     positionRef.current = position;
@@ -251,7 +255,12 @@ export function PriceChart({
         borderColor: 'rgba(71, 85, 105, 0.45)',
         timeVisible: true,
         secondsVisible: true,
-        rightOffsetPixels: mobileModeRef.current === 'mini' ? 24 : 56,
+        rightOffsetPixels:
+          mobileModeRef.current === 'mini'
+            ? 24
+            : mobileModeRef.current === 'normal'
+              ? 32
+              : 56,
       },
     });
 
@@ -344,11 +353,10 @@ export function PriceChart({
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
-    const isMini = mobileMode === 'mini';
     chart.applyOptions({
       timeScale: {
         visible: !isMini,
-        rightOffsetPixels: isMini ? 24 : 56,
+        rightOffsetPixels: isMini ? 24 : mobileMode === 'normal' ? 32 : 56,
       },
       rightPriceScale: {
         scaleMargins: isMini
@@ -357,7 +365,7 @@ export function PriceChart({
       },
     });
     scheduleSyncLabels(true);
-  }, [mobileMode, scheduleSyncLabels]);
+  }, [isMini, mobileMode, scheduleSyncLabels]);
 
   // 初期ローソク足データの反映（モード切替・再接続時）
   useEffect(() => {
@@ -375,9 +383,19 @@ export function PriceChart({
     const mapped = initialCandles.map(toChartCandle);
     series.setData(mapped);
     lastCandleTimeRef.current = initialCandles[initialCandles.length - 1].time;
-    chart.timeScale().fitContent();
+    if (isMobile) {
+      // スマホ版はローソク足約20本幅へデフォルト拡大し、エントリーラインの視認性を確保する
+      const mobileRange = getMobileDefaultChartLogicalRange(mapped.length);
+      if (mobileRange) {
+        chart.timeScale().setVisibleLogicalRange(mobileRange);
+      } else {
+        chart.timeScale().fitContent();
+      }
+    } else {
+      chart.timeScale().fitContent();
+    }
     scheduleSyncLabels(true);
-  }, [initialCandles, candlesRevision, scheduleSyncLabels]);
+  }, [initialCandles, candlesRevision, isMobile, scheduleSyncLabels]);
 
   // リアルタイムローソク足の更新
   useEffect(() => {
@@ -465,8 +483,6 @@ export function PriceChart({
           : 'flat'
       : 'flat';
 
-  const isMobile = mobileMode !== undefined;
-  const isMini = mobileMode === 'mini';
   const formattedCurrentPrice =
     currentPrice !== null
       ? currentPrice.toLocaleString('en-US', {

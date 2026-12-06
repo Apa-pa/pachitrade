@@ -6,7 +6,6 @@ import type {
   FeedStatus,
   InstrumentMeta,
 } from '../feeds/index.ts';
-import { EFFECT_PATTERNS, type EffectPatternId } from '../game/effects.ts';
 import { getCompletionRate, isWinningStreak } from '../game/engine.ts';
 import type {
   EffectStage,
@@ -55,7 +54,6 @@ interface MobileTradeViewProps {
   position: Position | null;
   progress: number;
   progressDelta: number;
-  effectPattern: EffectPatternId;
   effectStage: EffectStage;
   pendingWinSettlement: SettlementResult | null;
   midCherryActive: boolean;
@@ -77,7 +75,6 @@ interface MobileTradeViewProps {
   onCompletePendingWin: () => void;
   onSkullAligned: () => void;
   onCompletePendingLose: () => void;
-  onSelectPattern: (pattern: EffectPatternId) => void;
   onSwitchMode: (mode: FeedMode) => void;
   onRetryConnection: () => void;
   onToggleMute: () => void;
@@ -171,7 +168,6 @@ export function MobileTradeView({
   position,
   progress,
   progressDelta,
-  effectPattern,
   effectStage,
   pendingWinSettlement,
   midCherryActive,
@@ -193,7 +189,6 @@ export function MobileTradeView({
   onCompletePendingWin,
   onSkullAligned,
   onCompletePendingLose,
-  onSelectPattern,
   onSwitchMode,
   onRetryConnection,
   onToggleMute,
@@ -205,7 +200,7 @@ export function MobileTradeView({
   const isRoundActive = position !== null || isSettlingNow;
 
   const [focusMode, setFocusMode] = useState<MobileFocusMode>(() =>
-    isRoundActive && effectPattern === 'slot' ? 'slot' : 'chart',
+    isRoundActive ? 'slot' : 'chart',
   );
   const [navTab, setNavTab] = useState<MobileNavTab>('trade');
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -223,7 +218,7 @@ export function MobileTradeView({
     const enteredSettling = isSettlingNow && !prevSettlingRef.current;
     prevSettlingRef.current = isSettlingNow;
 
-    if ((isNewEntry || enteredSettling) && effectPattern === 'slot') {
+    if (isNewEntry || enteredSettling) {
       setFocusMode('slot');
       setNavTab('trade');
       setSettingsOpen(false);
@@ -233,7 +228,7 @@ export function MobileTradeView({
       setFocusMode('chart');
     }
     wasRoundActiveRef.current = isRoundActive;
-  }, [position?.id, isSettlingNow, isRoundActive, effectPattern]);
+  }, [position?.id, isSettlingNow, isRoundActive]);
 
   const {
     effectiveFocus,
@@ -241,7 +236,6 @@ export function MobileTradeView({
     showSlotMiniBar,
     showStageToggle,
   } = resolveMobileStageState({
-    effectPattern,
     focusMode,
     navTab,
     hasPosition: position !== null,
@@ -286,10 +280,7 @@ export function MobileTradeView({
 
   /** スロットメイン ⇄ チャート拡大の表示切り替え */
   const handleToggleFocus = () => {
-    if (effectPattern === 'neon') {
-      onSelectPattern('slot');
-      setFocusMode('slot');
-    } else if (navTab === 'chart') {
+    if (navTab === 'chart') {
       setFocusMode('slot');
     } else {
       setFocusMode((prev) => (prev === 'slot' ? 'chart' : 'slot'));
@@ -331,9 +322,7 @@ export function MobileTradeView({
           <span>チャート拡大</span>
         </>
       ) : (
-        <span>
-          {effectPattern === 'neon' ? '🎰 スロットへ' : '🎰 リール重視'}
-        </span>
+        <span>🎰 リール重視</span>
       )}
     </button>
   );
@@ -463,37 +452,35 @@ export function MobileTradeView({
             />
           </div>
 
-          {/* スロットパネル（slotパターン時は回転タイマーを切らないため常にマウント維持） */}
-          {effectPattern === 'slot' && (
-            <div
-              data-testid="mobile-slot-container"
-              className={
-                effectiveFocus === 'slot'
-                  ? 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-700/75 bg-[#06080e]'
-                  : showSlotMiniBar
-                    ? 'h-[70px] shrink-0 overflow-hidden'
-                    : 'hidden'
-              }
-            >
-              <SlotReelPanel
-                position={position}
-                progress={progress}
-                progressDelta={progressDelta}
-                pendingWinSettlement={pendingWinSettlement}
-                pendingLoseSettlement={pendingLoseSettlement}
-                settlement={settlement}
-                sakibareActive={sakibareActive}
-                isRush={isStreak}
-                variant={effectiveFocus === 'slot' ? 'mobile-full' : 'mobile-mini'}
-                onRequestExpand={() => setFocusMode('slot')}
-                onMidCherryActiveChange={onMidCherryActiveChange}
-                onSevenAligned={onSevenAligned}
-                onCompletePendingWin={onCompletePendingWin}
-                onSkullAligned={onSkullAligned}
-                onCompletePendingLose={onCompletePendingLose}
-              />
-            </div>
-          )}
+          {/* スロットパネル（回転タイマーを切らないため常にマウント維持） */}
+          <div
+            data-testid="mobile-slot-container"
+            className={
+              effectiveFocus === 'slot'
+                ? 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-700/75 bg-[#06080e]'
+                : showSlotMiniBar
+                  ? 'h-[70px] shrink-0 overflow-hidden'
+                  : 'hidden'
+            }
+          >
+            <SlotReelPanel
+              position={position}
+              progress={progress}
+              progressDelta={progressDelta}
+              pendingWinSettlement={pendingWinSettlement}
+              pendingLoseSettlement={pendingLoseSettlement}
+              settlement={settlement}
+              sakibareActive={sakibareActive}
+              isRush={isStreak}
+              variant={effectiveFocus === 'slot' ? 'mobile-full' : 'mobile-mini'}
+              onRequestExpand={() => setFocusMode('slot')}
+              onMidCherryActiveChange={onMidCherryActiveChange}
+              onSevenAligned={onSevenAligned}
+              onCompletePendingWin={onCompletePendingWin}
+              onSkullAligned={onSkullAligned}
+              onCompletePendingLose={onCompletePendingLose}
+            />
+          </div>
         </div>
 
         {/* 3. 下部コントロールエリア（2WAY注文 or 建値付きコンパクトゲージ ＋ 丸アイコンバー） */}
@@ -793,7 +780,7 @@ export function MobileTradeView({
             )
           ) : null}
 
-          {/* 下部丸アイコンバー（⚙ / サウンド / 演出パターン / メイン切替） */}
+          {/* 下部丸アイコンバー（⚙ / サウンド / メイン切替） */}
           <div className="flex items-center justify-between pt-0.5">
             <span className="truncate pr-2 font-mono text-[10px] text-slate-400">
               {position
@@ -817,7 +804,7 @@ export function MobileTradeView({
                 data-testid="mobile-settings-btn"
                 onClick={() => setSettingsOpen((prev) => !prev)}
                 aria-label="設定を開く"
-                title="設定（LIVE/DEMO・演出・免責）"
+                title="設定（LIVE/DEMO・サウンド・免責）"
                 className={`cursor-pointer flex h-8 w-8 items-center justify-center rounded-full border transition active:scale-95 ${
                   settingsOpen
                     ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
@@ -842,30 +829,6 @@ export function MobileTradeView({
                   <VolumeOffIcon className="h-4 w-4" />
                 ) : (
                   <VolumeOnIcon className="h-4 w-4" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  onSelectPattern(effectPattern === 'slot' ? 'neon' : 'slot')
-                }
-                aria-label="演出パターン切り替え"
-                title={
-                  effectPattern === 'slot'
-                    ? '現在: スロット出目（タップでネオン演出へ）'
-                    : '現在: ネオン演出（タップでスロット出目へ）'
-                }
-                className={`cursor-pointer flex h-8 w-8 items-center justify-center rounded-full border text-xs transition active:scale-95 ${
-                  effectPattern === 'slot'
-                    ? 'border-amber-400/60 bg-amber-500/15 text-amber-300'
-                    : 'border-fuchsia-400/60 bg-fuchsia-500/15 text-fuchsia-300'
-                }`}
-              >
-                {effectPattern === 'slot' ? (
-                  <span>🎰</span>
-                ) : (
-                  <ZapIcon className="h-4 w-4" />
                 )}
               </button>
 
@@ -944,33 +907,6 @@ export function MobileTradeView({
                     >
                       DEMO
                     </button>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/90 p-2.5">
-                  <div>
-                    <div className="font-bold text-slate-100">
-                      演出パターン
-                    </div>
-                    <div className="text-[10px] text-slate-400">
-                      スロット出目 / ネオンカットイン
-                    </div>
-                  </div>
-                  <div className="flex rounded-lg border border-slate-700 bg-[#05070e] p-0.5">
-                    {EFFECT_PATTERNS.map((pat) => (
-                      <button
-                        key={pat.id}
-                        type="button"
-                        onClick={() => onSelectPattern(pat.id)}
-                        className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-bold ${
-                          effectPattern === pat.id
-                            ? 'bg-amber-500/25 text-amber-200'
-                            : 'text-slate-400'
-                        }`}
-                      >
-                        {pat.shortLabel}
-                      </button>
-                    ))}
                   </div>
                 </div>
 

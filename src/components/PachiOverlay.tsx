@@ -1,20 +1,16 @@
 import { useEffect, useState } from 'react';
 import type { InstrumentMeta } from '../feeds/index.ts';
-import type { EffectPatternId } from '../game/effects.ts';
 import type {
-  EffectStage,
   NarrowCutinInfo,
   SettlementResult,
   TradeOutcome,
 } from '../game/types.ts';
-import { FlameIcon, ZapIcon } from './Icons.tsx';
+import { ZapIcon } from './Icons.tsx';
 
 /** 7・7・7揃いの余韻を見せた後に BONUS 確定バナーを表示するまでの待機時間（ms） */
 const BONUS_BANNER_DELAY_MS = 900;
 
 interface PachiOverlayProps {
-  effectPattern: EffectPatternId;
-  effectStage: EffectStage;
   midCherryActive: boolean;
   sevenAligned: boolean;
   skullAligned: boolean;
@@ -27,11 +23,9 @@ interface PachiOverlayProps {
 }
 
 /**
- * 画面外枠のネオン発光・カットイン・先バレフラッシュ・BONUS確定・決着演出オーバーレイ
+ * 確定役・先バレフラッシュ・BONUS確定・決着演出オーバーレイ
  */
 export function PachiOverlay({
-  effectPattern,
-  effectStage,
   midCherryActive,
   sevenAligned,
   skullAligned,
@@ -42,9 +36,7 @@ export function PachiOverlay({
   meta,
   onDismissSettlement,
 }: PachiOverlayProps) {
-  const showNeonStage = effectPattern === 'neon' && !settlement;
-  const shouldShowSevenWinOverlay =
-    effectPattern === 'slot' && sevenAligned && !settlement;
+  const shouldShowSevenWinOverlay = sevenAligned && !settlement;
   const [showBonusBanner, setShowBonusBanner] = useState(false);
 
   // 7揃い直後はリール上の7・7・7の余韻を見せ、少し遅らせて BONUS 確定バナーを表示する
@@ -64,55 +56,8 @@ export function PachiOverlay({
 
   return (
     <>
-      {/* 1. ネオン演出選択時の画面外枠ネオン / ピンチ暗転レイヤー */}
-      {showNeonStage && effectStage === 'blue_aura' && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-30 border-4 border-cyan-400/90 shadow-[inset_0_0_48px_rgba(34,211,238,0.6),inset_0_0_110px_rgba(59,130,246,0.3)] transition-all duration-300"
-        />
-      )}
-
-      {showNeonStage && effectStage === 'chance' && (
-        <div
-          aria-hidden="true"
-          className="animate-neon-green-red pointer-events-none fixed inset-0 z-30 border-[5px]"
-        />
-      )}
-
-      {showNeonStage && effectStage === 'gekiatsu' && (
-        <>
-          <div
-            aria-hidden="true"
-            className="animate-neon-gekiatsu pointer-events-none fixed inset-0 z-30 border-[6px]"
-          />
-          {/* 激アツ!! 中央カットイン */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none fixed inset-x-0 top-1/3 z-30 flex -translate-y-1/2 justify-center px-4"
-          >
-            <div className="animate-cutin-slide relative overflow-hidden rounded-xl border-2 border-yellow-300 bg-gradient-to-r from-rose-700/95 via-amber-500/95 to-rose-700/95 px-8 py-3 shadow-[0_0_45px_rgba(250,204,21,0.85)]">
-              <div className="flex items-center gap-2 text-2xl font-black tracking-widest text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)] sm:text-4xl">
-                <FlameIcon className="h-7 w-7 text-yellow-200 sm:h-9 sm:w-9" />
-                <span>激アツ!!</span>
-                <FlameIcon className="h-7 w-7 text-yellow-200 sm:h-9 sm:w-9" />
-              </div>
-              <p className="mt-0.5 text-center text-[11px] font-extrabold tracking-widest text-yellow-100">
-                利確ライン目前!! リーチ!!
-              </p>
-            </div>
-          </div>
-        </>
-      )}
-
-      {showNeonStage && effectStage === 'pinch' && (
-        <div
-          aria-hidden="true"
-          className="animate-pinch-vignette pointer-events-none fixed inset-0 z-30 border-4 border-rose-600/80"
-        />
-      )}
-
       {/* 1.4 スロット演出での確定役（中段チェリー降臨）：文字ネタバレなし・フラッシュ＆衝撃波のみ */}
-      {effectPattern === 'slot' && midCherryActive && !sevenAligned && !settlement && (
+      {midCherryActive && !sevenAligned && !settlement && (
         <div
           aria-hidden="true"
           data-testid="mid-cherry-fx"
@@ -180,7 +125,7 @@ export function PachiOverlay({
       )}
 
       {/* 1.6 スロット演出でのドクロ揃い時・暗赤紫パルスのみ */}
-      {effectPattern === 'slot' && skullAligned && !settlement && (
+      {skullAligned && !settlement && (
         <div
           aria-hidden="true"
           data-testid="skull-aligned-fx"

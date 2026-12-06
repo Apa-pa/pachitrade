@@ -1,5 +1,3 @@
-import type { EffectPatternId } from '../game/effects.ts';
-
 /** パネル識別子 */
 export type PanelId = 'chart' | 'slot' | 'order';
 
@@ -21,7 +19,9 @@ export interface PanelLayoutItem {
 }
 
 interface StoredWorkspaceState {
-  layouts?: Partial<Record<EffectPatternId, PanelLayoutItem[]>>;
+  layouts?: {
+    slot?: PanelLayoutItem[];
+  };
   locked?: boolean;
 }
 
@@ -33,15 +33,8 @@ const PANEL_CONSTRAINTS: Record<PanelId, { minW: number; minH: number }> = {
   order: { minW: 4, minH: 4 },
 };
 
-/** 演出パターンごとの初期配置を返す（左約60%にチャート＋注文窓、右約40%にリール） */
-export function getDefaultLayout(pattern: EffectPatternId): PanelLayoutItem[] {
-  if (pattern === 'neon') {
-    return [
-      { id: 'chart', x: 0, y: 0, w: 12, h: 8, ...PANEL_CONSTRAINTS.chart },
-      { id: 'order', x: 0, y: 8, w: 12, h: 5, ...PANEL_CONSTRAINTS.order },
-    ];
-  }
-
+/** ワークスペースの初期配置を返す（左約60%にチャート＋注文窓、右約40%にリール） */
+export function getDefaultLayout(): PanelLayoutItem[] {
   return [
     { id: 'chart', x: 0, y: 0, w: 7, h: 8, ...PANEL_CONSTRAINTS.chart },
     { id: 'order', x: 0, y: 8, w: 7, h: 5, ...PANEL_CONSTRAINTS.order },
@@ -206,13 +199,11 @@ function writeStoredState(state: StoredWorkspaceState): void {
   }
 }
 
-/** localStorage から演出パターンに対応するレイアウトを読み込む */
-export function loadWorkspaceLayout(
-  pattern: EffectPatternId,
-): PanelLayoutItem[] {
-  const defaults = getDefaultLayout(pattern);
+/** localStorage からレイアウトを読み込む */
+export function loadWorkspaceLayout(): PanelLayoutItem[] {
+  const defaults = getDefaultLayout();
   const requiredIds = new Set(defaults.map((d) => d.id));
-  const stored = readStoredState().layouts?.[pattern];
+  const stored = readStoredState().layouts?.slot;
   if (!Array.isArray(stored) || stored.length !== defaults.length) {
     return defaults;
   }
@@ -254,17 +245,14 @@ export function loadWorkspaceLayout(
   return normalized;
 }
 
-/** 演出パターンに対応するレイアウトを localStorage へ保存する */
-export function saveWorkspaceLayout(
-  pattern: EffectPatternId,
-  items: readonly PanelLayoutItem[],
-): void {
+/** レイアウトを localStorage へ保存する */
+export function saveWorkspaceLayout(items: readonly PanelLayoutItem[]): void {
   const current = readStoredState();
   writeStoredState({
     ...current,
     layouts: {
       ...(current.layouts ?? {}),
-      [pattern]: items.map((i) => ({ ...i })),
+      slot: items.map((i) => ({ ...i })),
     },
   });
 }

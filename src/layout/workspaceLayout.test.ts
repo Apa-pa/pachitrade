@@ -22,13 +22,12 @@ function assertNoOverlaps(items: readonly PanelLayoutItem[]) {
   }
 }
 
-test('slot / neon のデフォルト配置が 12 カラム内に収まり重複しない', () => {
-  assertNoOverlaps(getDefaultLayout('slot'));
-  assertNoOverlaps(getDefaultLayout('neon'));
+test('デフォルト配置が 12 カラム内に収まり重複しない', () => {
+  assertNoOverlaps(getDefaultLayout());
 });
 
 test('右端のリールパネルを左端へ移動するとチャートが横スライドして左右が入れ替わる', () => {
-  const base = getDefaultLayout('slot');
+  const base = getDefaultLayout();
   const next = applyPanelTransform(base, 'slot', { x: 0, y: 0 });
   assertNoOverlaps(next);
 
@@ -41,7 +40,7 @@ test('右端のリールパネルを左端へ移動するとチャートが横�
 });
 
 test('リサイズ時に最小サイズ未満にならず 12 カラムを超えない', () => {
-  const base = getDefaultLayout('slot');
+  const base = getDefaultLayout();
   const shrunk = applyPanelTransform(base, 'chart', { w: 1, h: 2 });
   const chart = shrunk.find((i) => i.id === 'chart')!;
   assert.equal(chart.w, chart.minW);
@@ -54,7 +53,7 @@ test('リサイズ時に最小サイズ未満にならず 12 カラムを超え�
 });
 
 test('注文窓を最上部へ移動しても連鎖衝突解決により全パネルが重複しない', () => {
-  const base = getDefaultLayout('slot');
+  const base = getDefaultLayout();
   const moved = applyPanelTransform(base, 'order', { x: 0, y: 0 });
   assertNoOverlaps(moved);
 
@@ -68,7 +67,7 @@ test('注文窓を最上部へ移動しても連鎖衝突解決により全パ�
 });
 
 test('normalizeTopOffset が上部の不要な空白を y=0 基点へ詰める', () => {
-  const base = getDefaultLayout('neon').map((i) => ({ ...i, y: i.y + 4 }));
+  const base = getDefaultLayout().map((i) => ({ ...i, y: i.y + 4 }));
   const normalized = normalizeTopOffset(base);
   assert.equal(Math.min(...normalized.map((i) => i.y)), 0);
 });

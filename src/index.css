@@ -9,28 +9,6 @@
   }
 }
 
-/* +80% 激アツ時の画面全体小刻み振動 */
-@keyframes pachi-shake {
-  0%, 100% {
-    transform: translate3d(0, 0, 0);
-  }
-  15% {
-    transform: translate3d(-3px, 2px, 0) rotate(-0.15deg);
-  }
-  30% {
-    transform: translate3d(3px, -2px, 0) rotate(0.15deg);
-  }
-  45% {
-    transform: translate3d(-2px, -3px, 0);
-  }
-  60% {
-    transform: translate3d(3px, 2px, 0) rotate(0.1deg);
-  }
-  75% {
-    transform: translate3d(-2px, 1px, 0) rotate(-0.1deg);
-  }
-}
-
 /* 先バレ時の赤い瞬間フラッシュ */
 @keyframes sakibare-flash {
   0% {
@@ -44,52 +22,6 @@
   }
   100% {
     opacity: 0;
-  }
-}
-
-/* +60% 外枠の緑〜赤ネオン点滅 */
-@keyframes neon-green-red {
-  0%, 100% {
-    box-shadow:
-      inset 0 0 36px rgba(34, 197, 94, 0.85),
-      inset 0 0 85px rgba(34, 197, 94, 0.35),
-      0 0 24px rgba(34, 197, 94, 0.45);
-    border-color: rgba(74, 222, 128, 0.95);
-  }
-  50% {
-    box-shadow:
-      inset 0 0 42px rgba(239, 68, 68, 0.9),
-      inset 0 0 95px rgba(239, 68, 68, 0.4),
-      0 0 28px rgba(239, 68, 68, 0.55);
-    border-color: rgba(248, 113, 113, 0.95);
-  }
-}
-
-/* +80% 激アツ時の激しい赤・金ネオン発光 */
-@keyframes neon-gekiatsu {
-  0%, 100% {
-    box-shadow:
-      inset 0 0 48px rgba(239, 68, 68, 0.95),
-      inset 0 0 110px rgba(250, 204, 21, 0.45);
-    border-color: rgba(250, 204, 21, 0.95);
-  }
-  50% {
-    box-shadow:
-      inset 0 0 60px rgba(250, 204, 21, 0.95),
-      inset 0 0 130px rgba(239, 68, 68, 0.55);
-    border-color: rgba(239, 68, 68, 0.98);
-  }
-}
-
-/* -70% ピンチ時の赤警告ビネット脈動 */
-@keyframes pinch-vignette {
-  0%, 100% {
-    box-shadow: inset 0 0 90px rgba(220, 38, 38, 0.55);
-    background-color: rgba(2, 6, 23, 0.42);
-  }
-  50% {
-    box-shadow: inset 0 0 150px rgba(239, 68, 68, 0.85);
-    background-color: rgba(2, 6, 23, 0.62);
   }
 }
 
@@ -153,24 +85,8 @@
   }
 }
 
-.animate-pachi-shake {
-  animation: pachi-shake 0.16s infinite linear;
-}
-
 .animate-sakibare-flash {
   animation: sakibare-flash 0.85s ease-out forwards;
-}
-
-.animate-neon-green-red {
-  animation: neon-green-red 0.7s infinite ease-in-out;
-}
-
-.animate-neon-gekiatsu {
-  animation: neon-gekiatsu 0.35s infinite ease-in-out;
-}
-
-.animate-pinch-vignette {
-  animation: pinch-vignette 0.85s infinite ease-in-out;
 }
 
 .animate-rainbow-border {

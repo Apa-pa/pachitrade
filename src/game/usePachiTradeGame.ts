@@ -10,11 +10,6 @@ import {
   type PriceTick,
 } from '../feeds/index.ts';
 import {
-  loadEffectPattern,
-  saveEffectPattern,
-  type EffectPatternId,
-} from './effects.ts';
-import {
   applySettlementToStats,
   calculateProgress,
   createPosition,
@@ -70,9 +65,6 @@ interface ProgressSample {
 export function usePachiTradeGame() {
   const [mode, setMode] = useState<FeedMode>('realtime');
   const [reconnectNonce, setReconnectNonce] = useState(0);
-  const [effectPattern, setEffectPattern] = useState<EffectPatternId>(() =>
-    loadEffectPattern(),
-  );
 
   const [status, setStatus] = useState<FeedStatus>('connecting');
   const [statusMessage, setStatusMessage] = useState<string>(
@@ -124,7 +116,6 @@ export function usePachiTradeGame() {
   const maxHistoryCountRef = useRef<number>(statsProfile.maxHistoryCount);
   const currentPriceRef = useRef<number | null>(null);
   const effectStageRef = useRef<EffectStage>('neutral');
-  const effectPatternRef = useRef<EffectPatternId>(effectPattern);
   const pendingWinSettlementRef = useRef<SettlementResult | null>(null);
   const sevenAlignedRef = useRef<boolean>(false);
   const pendingLoseSettlementRef = useRef<SettlementResult | null>(null);
@@ -151,10 +142,6 @@ export function usePachiTradeGame() {
   useEffect(() => {
     maxHistoryCountRef.current = statsProfile.maxHistoryCount;
   }, [statsProfile.maxHistoryCount]);
-
-  useEffect(() => {
-    effectPatternRef.current = effectPattern;
-  }, [effectPattern]);
 
   /** 勝利用ファンファーレ再生ヘルパー */
   const playWinSound = useCallback((result: SettlementResult) => {
@@ -224,31 +211,19 @@ export function usePachiTradeGame() {
         }
 
         if (evaluation.settlement.outcome === 'LOSE') {
-          // 負け確定時: スロット出目演出ではドクロを揃えてから負け画面へ
-          if (effectPatternRef.current === 'slot') {
-            pendingLoseSettlementRef.current = evaluation.settlement;
-            skullAlignedRef.current = false;
-            setSkullAligned(false);
-            setPendingLoseSettlement(evaluation.settlement);
-            return;
-          }
-          setSettlement(evaluation.settlement);
-          soundEngine.playLose();
+          // 負け確定時: ドクロを揃えてから負け画面へ
+          pendingLoseSettlementRef.current = evaluation.settlement;
+          skullAlignedRef.current = false;
+          setSkullAligned(false);
+          setPendingLoseSettlement(evaluation.settlement);
           return;
         }
 
-        // 勝ち確定時: スロット出目演出ではまず7を揃えて少し待ってから勝ち画面へ
-        if (effectPatternRef.current === 'slot') {
-          pendingWinSettlementRef.current = evaluation.settlement;
-          sevenAlignedRef.current = false;
-          setSevenAligned(false);
-          setPendingWinSettlement(evaluation.settlement);
-          return;
-        }
-
-        // ネオン演出では即座に勝ち画面へ
-        setSettlement(evaluation.settlement);
-        playWinSound(evaluation.settlement);
+        // 勝ち確定時: まず7を揃えて少し待ってから勝ち画面へ
+        pendingWinSettlementRef.current = evaluation.settlement;
+        sevenAlignedRef.current = false;
+        setSevenAligned(false);
+        setPendingWinSettlement(evaluation.settlement);
         return;
       }
 
@@ -286,16 +261,9 @@ export function usePachiTradeGame() {
       if (prevStage !== nextStage) {
         effectStageRef.current = nextStage;
         setEffectStage(nextStage);
-        if (effectPatternRef.current === 'neon') {
-          if (nextStage === 'gekiatsu') {
-            soundEngine.playGekiatsuCutin();
-          } else if (nextStage === 'pinch') {
-            soundEngine.playPinchWarning();
-          }
-        }
       }
     },
-    [playWinSound],
+    [],
   );
 
   /** フィード起動・切替時のライフサイクル管理 */
@@ -400,23 +368,6 @@ export function usePachiTradeGame() {
       }
     };
   }, [mode, reconnectNonce, handleTick]);
-
-  /** ネオン演出選択時の +60%（chance）/ +80%（gekiatsu）鼓動SEループ */
-  useEffect(() => {
-    if (effectPattern !== 'neon') return;
-    if (!position) return;
-    if (effectStage !== 'chance' && effectStage !== 'gekiatsu') return;
-
-    const isIntense = effectStage === 'gekiatsu';
-    const intervalMs = isIntense ? 430 : 720;
-
-    soundEngine.playHeartbeat(isIntense);
-    const timer = setInterval(() => {
-      soundEngine.playHeartbeat(isIntense);
-    }, intervalMs);
-
-    return () => clearInterval(timer);
-  }, [effectPattern, position !== null, effectStage]);
 
   /** 先バレ・ナローイングタイマーのクリーンアップ */
   useEffect(() => {
@@ -600,13 +551,6 @@ export function usePachiTradeGame() {
       if (prevStage !== nextStage) {
         effectStageRef.current = nextStage;
         setEffectStage(nextStage);
-        if (effectPatternRef.current === 'neon') {
-          if (nextStage === 'gekiatsu') {
-            soundEngine.playGekiatsuCutin();
-          } else if (nextStage === 'pinch') {
-            soundEngine.playPinchWarning();
-          }
-        }
       }
 
       setNarrowNotice(null);
@@ -701,41 +645,6 @@ export function usePachiTradeGame() {
     soundEngine.playLose();
   }, []);
 
-  /** 演出パターンの切り替え */
-  const changeEffectPattern = useCallback(
-    (next: EffectPatternId) => {
-      soundEngine.unlock();
-      effectPatternRef.current = next;
-      setEffectPattern(next);
-      saveEffectPattern(next);
-
-      // 777揃い演出・ドクロ揃い演出中に別演出へ切り替えた場合はフリーズを防ぐため即決着表示
-      if (next !== 'slot' && pendingWinSettlementRef.current) {
-        const pending = pendingWinSettlementRef.current;
-        const alreadyPlayed = sevenAlignedRef.current;
-        pendingWinSettlementRef.current = null;
-        sevenAlignedRef.current = false;
-        setPendingWinSettlement(null);
-        setMidCherryActive(false);
-        setSevenAligned(false);
-        setSettlement(pending);
-        if (!alreadyPlayed) {
-          playWinSound(pending);
-        }
-      }
-      if (next !== 'slot' && pendingLoseSettlementRef.current) {
-        const pending = pendingLoseSettlementRef.current;
-        pendingLoseSettlementRef.current = null;
-        skullAlignedRef.current = false;
-        setPendingLoseSettlement(null);
-        setSkullAligned(false);
-        setSettlement(pending);
-        soundEngine.playLose();
-      }
-    },
-    [playWinSound],
-  );
-
   /** 決着オーバーレイを閉じて次のエントリーへ進む */
   const dismissSettlement = useCallback(() => {
     soundEngine.unlock();
@@ -820,7 +729,6 @@ export function usePachiTradeGame() {
     progress,
     progressDelta,
     currentPnl,
-    effectPattern,
     effectStage,
     sakibareActive,
     pendingWinSettlement,
@@ -845,7 +753,6 @@ export function usePachiTradeGame() {
     completePendingWin,
     notifySkullAligned,
     completePendingLose,
-    changeEffectPattern,
     dismissSettlement,
     switchMode,
     retryConnection,

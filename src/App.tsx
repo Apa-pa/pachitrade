@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ConnectionBanner } from './components/ConnectionBanner.tsx';
 import { ControlPanel } from './components/ControlPanel.tsx';
-import { EffectSelector } from './components/EffectSelector.tsx';
 import { HeaderBar } from './components/HeaderBar.tsx';
 import { MobileTradeView } from './components/MobileTradeView.tsx';
 import { PachiOverlay } from './components/PachiOverlay.tsx';
@@ -9,6 +8,7 @@ import { PriceChart } from './components/PriceChart.tsx';
 import { SlotReelPanel } from './components/SlotReelPanel.tsx';
 import { StatsModal } from './components/StatsModal.tsx';
 import { WorkspaceGrid, type PanelRenderMeta } from './components/WorkspaceGrid.tsx';
+import { WorkspaceToolbar } from './components/WorkspaceToolbar.tsx';
 import { isWinningStreak } from './game/engine.ts';
 import { usePachiTradeGame } from './game/usePachiTradeGame.ts';
 import {
@@ -61,7 +61,6 @@ export function App() {
     progress,
     progressDelta,
     currentPnl,
-    effectPattern,
     effectStage,
     sakibareActive,
     pendingWinSettlement,
@@ -86,7 +85,6 @@ export function App() {
     completePendingWin,
     notifySkullAligned,
     completePendingLose,
-    changeEffectPattern,
     dismissSettlement,
     switchMode,
     retryConnection,
@@ -100,32 +98,16 @@ export function App() {
   const [statsModalOpen, setStatsModalOpen] = useState(false);
 
   const [layoutItems, setLayoutItems] = useState<PanelLayoutItem[]>(() =>
-    loadWorkspaceLayout(effectPattern),
+    loadWorkspaceLayout(),
   );
   const [layoutLocked, setLayoutLocked] = useState<boolean>(() =>
     loadWorkspaceLocked(),
   );
 
-  // 演出パターン切り替え時に、該当パターン用に保存された配置を同期ロードしてチラつきを防ぐ
-  const handleSelectPattern = useCallback(
-    (next: Parameters<typeof changeEffectPattern>[0]) => {
-      setLayoutItems(loadWorkspaceLayout(next));
-      changeEffectPattern(next);
-    },
-    [changeEffectPattern],
-  );
-
-  useEffect(() => {
-    setLayoutItems(loadWorkspaceLayout(effectPattern));
-  }, [effectPattern]);
-
-  const handleCommitLayout = useCallback(
-    (next: PanelLayoutItem[]) => {
-      setLayoutItems(next);
-      saveWorkspaceLayout(effectPattern, next);
-    },
-    [effectPattern],
-  );
+  const handleCommitLayout = useCallback((next: PanelLayoutItem[]) => {
+    setLayoutItems(next);
+    saveWorkspaceLayout(next);
+  }, []);
 
   const handleToggleLock = useCallback(() => {
     setLayoutLocked((prev) => {
@@ -136,10 +118,10 @@ export function App() {
   }, []);
 
   const handleResetLayout = useCallback(() => {
-    const defaults = getDefaultLayout(effectPattern);
+    const defaults = getDefaultLayout();
     setLayoutItems(defaults);
-    saveWorkspaceLayout(effectPattern, defaults);
-  }, [effectPattern]);
+    saveWorkspaceLayout(defaults);
+  }, []);
 
   const isRush = isWinningStreak(stats);
 
@@ -255,8 +237,6 @@ export function App() {
     ],
   );
 
-  const isShaking =
-    effectPattern === 'neon' && !settlement && effectStage === 'gekiatsu';
   const isLoseFade = settlement?.outcome === 'LOSE';
 
   return (
@@ -271,13 +251,11 @@ export function App() {
         className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(6,182,212,0.12),transparent_42%),radial-gradient(circle_at_85%_85%,rgba(217,70,239,0.1),transparent_42%)]"
       />
 
-      {/* メイン筐体コンテナ（ネオン演出+80%でシェイク、LOSE決着でモノクロフェード） */}
+      {/* メイン筐体コンテナ（LOSE決着でモノクロフェード） */}
       <div
         className={`relative z-10 flex flex-col transition-all duration-500 ${
           isMobile ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
-        } ${isShaking ? 'animate-pachi-shake' : ''} ${
-          isLoseFade ? 'grayscale brightness-75' : ''
-        }`}
+        } ${isLoseFade ? 'grayscale brightness-75' : ''}`}
       >
         {isMobile ? (
           <MobileTradeView
@@ -295,7 +273,6 @@ export function App() {
             position={position}
             progress={progress}
             progressDelta={progressDelta}
-            effectPattern={effectPattern}
             effectStage={effectStage}
             pendingWinSettlement={pendingWinSettlement}
             midCherryActive={midCherryActive}
@@ -317,7 +294,6 @@ export function App() {
             onCompletePendingWin={completePendingWin}
             onSkullAligned={notifySkullAligned}
             onCompletePendingLose={completePendingLose}
-            onSelectPattern={handleSelectPattern}
             onSwitchMode={switchMode}
             onRetryConnection={retryConnection}
             onToggleMute={toggleMute}
@@ -347,20 +323,14 @@ export function App() {
             />
 
             <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-2 px-3 py-2 sm:px-5">
-              <EffectSelector
-                selectedPattern={effectPattern}
+              <WorkspaceToolbar
                 locked={layoutLocked}
-                onSelectPattern={handleSelectPattern}
                 onToggleLock={handleToggleLock}
                 onResetLayout={handleResetLayout}
               />
 
               <WorkspaceGrid
-                items={
-                  effectPattern === 'neon'
-                    ? layoutItems.filter((item) => item.id !== 'slot')
-                    : layoutItems
-                }
+                items={layoutItems}
                 locked={layoutLocked}
                 onChangeItems={setLayoutItems}
                 onCommitItems={handleCommitLayout}
@@ -388,10 +358,8 @@ export function App() {
         onResetStats={resetStats}
       />
 
-      {/* 画面外枠ネオン・先バレフラッシュ・BONUS確定・決着オーバーレイ */}
+      {/* 確定役・先バレフラッシュ・BONUS確定・決着オーバーレイ */}
       <PachiOverlay
-        effectPattern={effectPattern}
-        effectStage={effectStage}
         midCherryActive={midCherryActive}
         sevenAligned={sevenAligned}
         skullAligned={skullAligned}

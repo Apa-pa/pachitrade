@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { SlotRole } from '../game/slotEngine.ts';
 import {
+  getSlotRoleBadgeStyle,
+  getSlotRoleHistoryLabel,
   LOWER_PANEL_BLACKOUT_PROBABILITY,
   resolveLowerPanelMode,
   resolveTopLampLedMode,
@@ -199,4 +202,61 @@ test('rollLowerPanelBlackout が設定確率で抽選する', () => {
     false,
   );
   assert.equal(rollLowerPanelBlackout(() => 0.99), false);
+});
+
+test('getSlotRoleHistoryLabel と getSlotRoleBadgeStyle がリーチ目・ハズレを同一の「-」表示・スタイルに統一する', () => {
+  // ハズレ・リーチ目・ドクロ前兆は同一の '-' と同一スタイルになる
+  assert.equal(getSlotRoleHistoryLabel('MISS'), '-');
+  assert.equal(getSlotRoleHistoryLabel('REACH_EYE'), '-');
+  assert.equal(getSlotRoleHistoryLabel('SKULL_OMEN'), '-');
+
+  const missStyle = getSlotRoleBadgeStyle('MISS');
+  assert.equal(getSlotRoleBadgeStyle('REACH_EYE'), missStyle);
+  assert.equal(getSlotRoleBadgeStyle('SKULL_OMEN'), missStyle);
+
+  // 全12役において「リーチ目」「ハズレ」という文字が表示されないこと
+  const allRoles: SlotRole[] = [
+    'SEVEN',
+    'MID_CHERRY',
+    'REACH_EYE',
+    'TRIPLE_CHERRY',
+    'CHANCE_EYE',
+    'WATERMELON',
+    'WEAK_CHERRY',
+    'BELL',
+    'REPLAY',
+    'MISS',
+    'SKULL_OMEN',
+    'SKULL',
+  ];
+  for (const role of allRoles) {
+    const label = getSlotRoleHistoryLabel(role);
+    assert.ok(!label.includes('リーチ目'));
+    assert.ok(!label.includes('ハズレ'));
+  }
+
+  // 他の小役・ボーナスは従来の短縮ラベルと固有スタイルを維持すること
+  assert.equal(getSlotRoleHistoryLabel('SEVEN'), 'BONUS');
+  assert.equal(getSlotRoleHistoryLabel('MID_CHERRY'), '中段🍒');
+  assert.equal(getSlotRoleHistoryLabel('TRIPLE_CHERRY'), '3連🍒');
+  assert.equal(getSlotRoleHistoryLabel('CHANCE_EYE'), 'チャンス目');
+  assert.equal(getSlotRoleHistoryLabel('WATERMELON'), 'スイカ');
+  assert.equal(getSlotRoleHistoryLabel('WEAK_CHERRY'), 'チェリー');
+  assert.equal(getSlotRoleHistoryLabel('BELL'), 'ベル');
+  assert.equal(getSlotRoleHistoryLabel('REPLAY'), 'リプレイ');
+  assert.equal(getSlotRoleHistoryLabel('SKULL'), '💀');
+
+  for (const role of [
+    'SEVEN',
+    'MID_CHERRY',
+    'TRIPLE_CHERRY',
+    'CHANCE_EYE',
+    'WATERMELON',
+    'WEAK_CHERRY',
+    'BELL',
+    'REPLAY',
+    'SKULL',
+  ] as const) {
+    assert.notEqual(getSlotRoleBadgeStyle(role), missStyle);
+  }
 });

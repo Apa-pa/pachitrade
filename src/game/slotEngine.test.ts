@@ -386,6 +386,8 @@ test('確定役中段チェリー・リーチ目A/B・通常レア役・7揃い�
     assertCommonInvariants(reachEye);
     const reachInfo = inspectGrid(reachEye.reels);
     assert.equal(reachEye.role, 'REACH_EYE');
+    assert.equal(reachEye.label, '');
+    assert.ok(reachEye.highlightCells.length > 0);
     assert.equal(reachInfo.alignedLines.length, 0);
     assert.equal(reachInfo.isMidRepRepSeven, false);
     assert.ok(

@@ -176,7 +176,7 @@ export const ALL_PAYLINE_IDS: readonly PaylineId[] = [
 const ROLE_LABELS: Record<SlotRole, string> = {
   SEVEN: 'BONUS',
   MID_CHERRY: '中段チェリー',
-  REACH_EYE: 'リーチ目',
+  REACH_EYE: '',
   TRIPLE_CHERRY: '3連チェリー',
   CHANCE_EYE: 'チャンス目',
   WATERMELON: 'スイカ',

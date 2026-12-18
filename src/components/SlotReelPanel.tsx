@@ -18,6 +18,8 @@ import {
 } from '../game/slotSequencer.ts';
 import type { Position, SettlementResult } from '../game/types.ts';
 import {
+  getSlotRoleBadgeStyle,
+  getSlotRoleHistoryLabel,
   resolveLowerPanelMode,
   resolveTopLampLedMode,
   rollLowerPanelBlackout,
@@ -111,60 +113,6 @@ function getLineStrokeColor(role: SlotRole): string {
       return '#a855f7';
     default:
       return '#64748b';
-  }
-}
-
-function getRoleBadgeStyle(role: SlotRole): string {
-  switch (role) {
-    case 'SEVEN':
-      return 'border-yellow-300/80 bg-amber-500/25 text-yellow-200';
-    case 'MID_CHERRY':
-      return 'border-pink-400/80 bg-fuchsia-500/25 text-pink-200';
-    case 'REACH_EYE':
-      return 'border-amber-300/80 bg-cyan-500/20 text-amber-200';
-    case 'TRIPLE_CHERRY':
-      return 'border-rose-400/70 bg-rose-500/20 text-rose-200';
-    case 'CHANCE_EYE':
-      return 'border-purple-400/70 bg-purple-500/20 text-purple-200';
-    case 'WATERMELON':
-      return 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200';
-    case 'WEAK_CHERRY':
-      return 'border-rose-400/60 bg-rose-500/15 text-rose-200';
-    case 'BELL':
-      return 'border-amber-400/70 bg-amber-500/20 text-amber-200';
-    case 'REPLAY':
-      return 'border-cyan-400/70 bg-cyan-500/20 text-cyan-200';
-    case 'SKULL':
-      return 'border-purple-500/70 bg-purple-950/80 text-purple-200';
-    default:
-      return 'border-slate-800 bg-slate-900/80 text-slate-500';
-  }
-}
-
-function getShortRoleLabel(role: SlotRole): string {
-  switch (role) {
-    case 'SEVEN':
-      return 'BONUS';
-    case 'MID_CHERRY':
-      return '中段🍒';
-    case 'REACH_EYE':
-      return 'リーチ目';
-    case 'TRIPLE_CHERRY':
-      return '3連🍒';
-    case 'CHANCE_EYE':
-      return 'チャンス目';
-    case 'WATERMELON':
-      return 'スイカ';
-    case 'WEAK_CHERRY':
-      return 'チェリー';
-    case 'BELL':
-      return 'ベル';
-    case 'REPLAY':
-      return 'リプレイ';
-    case 'SKULL':
-      return '💀';
-    default:
-      return 'ハズレ';
   }
 }
 
@@ -459,11 +407,11 @@ export function SlotReelPanel({
               data-testid="slot-role-label"
               className={`truncate rounded border px-1.5 py-0.5 text-[10px] font-bold ${
                 showRoleText
-                  ? getRoleBadgeStyle(spinResult.role)
+                  ? getSlotRoleBadgeStyle(spinResult.role)
                   : 'border-slate-800 bg-slate-900/70 text-slate-400'
               }`}
             >
-              {allStopped ? (showRoleText ? spinResult.label : '--') : '回転中'}
+              {allStopped ? (showRoleText ? spinResult.label : '-') : '回転中'}
             </span>
           </div>
 
@@ -692,9 +640,9 @@ export function SlotReelPanel({
             history.map((role, idx) => (
               <span
                 key={idx}
-                className={`shrink-0 rounded border px-1.5 py-0.5 text-[9px] font-bold ${getRoleBadgeStyle(role)}`}
+                className={`shrink-0 rounded border px-1.5 py-0.5 text-[9px] font-bold ${getSlotRoleBadgeStyle(role)}`}
               >
-                {getShortRoleLabel(role)}
+                {getSlotRoleHistoryLabel(role)}
               </span>
             ))
           )}
